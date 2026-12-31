@@ -6,16 +6,16 @@
     <meta name="theme-color" content="#0b151d" />
     <meta name="description" content="Victoria Harbour Chaos Birthday Edition" />
     <title>Victoria Harbour Chaos</title>
-    <script type="module" crossorigin src="/assets/index-BEbf2JfF.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-BZ6Azenb.css">
+    <script type="module" crossorigin src="/assets/index-D6PO0tLF.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-bnR5Zc2_.css">
   </head>
   <body>
     <div id="app">
       <canvas id="game-canvas" aria-label="Victoria Harbour Chaos game canvas"></canvas>
 
       <div id="loading-screen" class="screen-overlay">
-        <div class="loading-mark" aria-hidden="true"><span>VHC</span></div>
-        <p class="eyebrow">BIRTHDAY EDITION</p>
+        <div class="loading-mark" aria-hidden="true"><span>✦</span></div>
+        <p class="eyebrow">A harbour adventure</p>
         <h1>Victoria Harbour Chaos</h1>
         <p id="loading-status">Warming up the harbour lights</p>
         <div class="loading-track"><span id="loading-bar"></span></div>
@@ -29,21 +29,22 @@
       <div id="hud" class="hud hidden">
         <header class="topbar">
           <div class="brand-lockup">
-            <span class="brand-kicker">VHC / 01</span>
-            <strong>VICTORIA HARBOUR CHAOS</strong>
+            <span class="brand-kicker">Victoria Harbour</span>
+            <strong>Chaos District</strong>
           </div>
           <div class="top-actions">
-            <button id="theme-button" class="icon-button" title="Cycle time of day" aria-label="Cycle time of day">DAY</button>
+            <button id="theme-button" class="icon-button" title="Cycle time of day" aria-label="Cycle time of day">SUNSET</button>
             <button id="photo-button" class="icon-button" title="Photo mode" aria-label="Photo mode">PHOTO</button>
-            <button id="pause-button" class="icon-button" title="Pause menu" aria-label="Pause menu">PAUSE</button>
+            <button id="pause-button" class="icon-button" title="Pause menu" aria-label="Pause menu">MENU</button>
           </div>
         </header>
 
         <section class="mission-strip" aria-live="polite">
-          <span class="mission-dot"></span>
+          <span id="objective-arrow" class="mission-dot" aria-hidden="true">↑</span>
           <div>
-            <span class="mission-kicker">CURRENT OBJECTIVE</span>
+            <span class="mission-kicker">Victoria Harbour</span>
             <strong id="objective-text">Explore Central Harbourfront</strong>
+            <small id="objective-distance">Follow the golden marker</small>
           </div>
           <span id="mission-count" class="mission-count">0 / 4</span>
         </section>
@@ -51,38 +52,38 @@
         <aside class="character-panel panel-glass">
           <div id="character-avatar" class="character-avatar dog-avatar">POM</div>
           <div class="character-copy">
-            <span class="mission-kicker">PLAYING AS</span>
+            <span class="mission-kicker">Companion</span>
             <strong id="character-name">POMERANIAN</strong>
-            <span id="character-state">LAND SPECIALIST</span>
+            <span id="character-state">Land specialist</span>
           </div>
           <button id="switch-button" class="round-button" title="Switch character" aria-label="Switch character">C</button>
         </aside>
 
         <div class="wanted-panel panel-glass">
-          <span class="mission-kicker">KAPPA HEAT</span>
+          <span class="mission-kicker">Kappa alert</span>
           <div id="wanted-stars" class="wanted-stars" aria-label="Wanted level"></div>
         </div>
 
         <div class="resource-panel panel-glass">
-          <div class="resource-row"><span id="resource-label">STAMINA</span><span id="resource-value">100</span></div>
+          <div class="resource-row"><span id="resource-label">Stamina</span><span id="resource-value">100</span></div>
           <div class="resource-track"><span id="resource-bar"></span></div>
         </div>
 
         <canvas id="minimap" class="minimap" width="220" height="220" aria-label="Harbour minimap"></canvas>
 
         <div class="controls-hint panel-glass">
-          <span><kbd>WASD</kbd> MOVE</span><span><kbd>SPACE</kbd> JUMP</span><span><kbd>B</kbd> BORK / SLAP</span><span><kbd>G</kbd> CUCUMBER</span>
+          <span><kbd>WASD</kbd> Move</span><span><kbd>SPACE</kbd> Jump</span><span><kbd>B</kbd> Action</span><span><kbd>E</kbd> Ride</span>
         </div>
 
-        <div id="mobile-controls" class="mobile-controls" aria-hidden="true">
-          <div id="stick-zone" class="stick-zone"><div id="stick-knob" class="stick-knob"></div></div>
-          <div id="camera-zone" class="camera-zone">DRAG TO LOOK</div>
+        <div id="mobile-controls" class="mobile-controls">
+          <div id="stick-zone" class="stick-zone" role="application" aria-label="Movement joystick"><div id="stick-knob" class="stick-knob"></div></div>
+          <div id="camera-zone" class="camera-zone" aria-label="Drag to look"></div>
           <div class="action-cluster">
-            <button data-control="action" class="action-button action-primary">ACTION</button>
-            <button data-control="jump" class="action-button">JUMP</button>
-            <button data-control="switch" class="action-button">SWAP</button>
-            <button data-control="ride" class="action-button">RIDE</button>
-            <button data-control="cucumber" class="action-button">CUKE</button>
+            <button data-control="action" class="action-button action-primary" aria-label="Bork or tail slap">Action</button>
+            <button data-control="jump" class="action-button" aria-label="Jump or breach">Jump</button>
+            <button data-control="switch" class="action-button" aria-label="Switch companion">Swap</button>
+            <button data-control="ride" class="action-button" aria-label="Board or exit ride">Ride</button>
+            <button data-control="cucumber" class="action-button" aria-label="Throw a cucumber">Cuke</button>
           </div>
         </div>
 
@@ -92,9 +93,9 @@
 
       <div id="pause-menu" class="modal-shell hidden" aria-hidden="true">
         <div class="modal panel-glass">
-          <div class="modal-head"><div><span class="mission-kicker">SYSTEM</span><h2>Harbour pause</h2></div><button class="close-button" data-close="pause-menu">ESC</button></div>
+          <div class="modal-head"><div><span class="mission-kicker">VICTORIA HARBOUR</span><h2>Paused</h2></div><button class="close-button" data-close="pause-menu">Resume</button></div>
           <div class="pause-grid">
-            <button id="graphics-button" class="menu-row"><span>Graphics</span><strong id="graphics-value">BALANCED / 60 FPS</strong></button>
+            <button id="graphics-button" class="menu-row"><span>Graphics</span><strong id="graphics-value">BALANCED</strong></button>
             <button id="audio-button" class="menu-row"><span>Audio</span><strong id="audio-value">ON</strong></button>
             <button id="unstuck-button" class="menu-row"><span>Unstuck</span><strong>RETURN TO CENTRAL PIER</strong></button>
           </div>
