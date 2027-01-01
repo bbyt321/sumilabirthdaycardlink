@@ -4,7 +4,7 @@ import random
 import shutil
 import sys
 from functools import lru_cache
-from math import cos, sin, tau, hypot, pi
+from math import cos, sin, tau, hypot, pi, atan2, floor, ceil
 from pathlib import Path
 
 import bpy
@@ -13,12 +13,19 @@ from mathutils import Vector
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'blender_scripts'))
 from surfaces import make_surfaces
+from geography import BOUNDS, STEP, polygon, altitude, valid, ring
+import mapbox_earcut as earcut
+import numpy as np
+from shapely import prepare, get_parts, STRtree
+from shapely.geometry import Point, box, LineString
+from shapely.ops import unary_union
 
 OUT = ROOT / 'assets' / 'models'
 WORK = ROOT / 'blender_renders'
 BAKES = WORK / 'bakes'
 R = random.Random(1028)
-layout = dict(shore=130, piers=[], blocks=[], props={}, roads=[179, 306], streets=list(range(-400,401,100)))
+db = json.loads((ROOT/'public/hk-map.json').read_text())
+layout = dict(blocks=[], props={})
 steel, cream, charcoal, red, gold = 'a9bec0', 'f5e4c2', '23424a', 'cb4737', 'ffb544'
 materials = {}
 
@@ -51,7 +58,7 @@ def surface(name):
         night.image = bpy.data.images.load(str(BAKES / 'lights.png'), check_existing=True)
         link(night.outputs['Color'], p.inputs['Emission Color'])
         p.inputs['Emission Strength'].default_value = .32
-    elif name in ('signs','glow'):
+    elif name in ('signs','glow','media'):
         link(colour.outputs['Color'], p.inputs['Emission Color'])
         p.inputs['Emission Strength'].default_value = .4
     materials[name] = mat
@@ -60,11 +67,17 @@ def surface(name):
 
 class Batch:
     """Use game coordinates (Y up). Convert to Blender coordinates only at the mesh boundary."""
-    def __init__(self, name):
+    def __init__(self, name, origin=None, angle=0, scale=(1,1,1)):
         self.name = name
+        self.origin,self.angle,self.scale=origin,angle,scale
         self.coords, self.faces, self.cols, self.uvs, self.slots, self.idx = [], [], [], [], [], []
 
     def face(self, points, c, mat='paint', uv=None):
+        if self.origin:
+            a,b=self.origin
+            u,v,w=self.scale
+            ca,sa=cos(self.angle),sin(self.angle)
+            points=[(a+x*u*ca-z*w*sa,y*v,b+x*u*sa+z*w*ca) for x,y,z in points]
         if mat not in self.slots:
             self.slots.append(mat)
         self.idx.append(self.slots.index(mat))
@@ -72,6 +85,25 @@ class Batch:
         self.coords.extend((x,-z,y) for x,y,z in points)
         self.cols.extend(rgb(c) * len(points))
         self.uvs.extend(uv if uv is not None else [0.,0.]*len(points))
+
+    def wall(self,a,b,c,d,tint,style=0,phase=0,scale=1):
+        # Split only long walls at strip boundaries. V wraps on full storeys.
+        count=16 if style==0 else 8
+        bay=(1.93,3.05,3.6,4.1)[style]*scale
+        span=hypot(a[0]-b[0],a[2]-b[2])
+        bays=max(1,round(span/bay))
+        floors=max(1,round((d[1]-a[1])/(3.75,3.05,3.34,4.72)[style]))
+        y=phase%16/16
+        v=y+floors/16
+        def between(p,q,f):return tuple(r+f*(s-r) for r,s in zip(p,q))
+        for first in range(0,bays,count):
+            last=min(first+count,bays)
+            start=(phase+first//count*3)%(count-(last-first)+1)
+            u0=(style+(start+.025)/count)/4
+            u1=(style+(start+last-first-.025)/count)/4
+            pts=[a,b,c,d] if bays<=count else [between(a,b,first/bays),between(a,b,last/bays),
+                between(d,c,last/bays),between(d,c,first/bays)]
+            self.face(pts,tint,'glass',(u0,y,u1,y,u1,v,u0,v))
 
     def prism(self,x,y,z,w,h,d,c,cut=0,top=1,mat='paint',facade=1):
         a,b = w/2,d/2
@@ -83,9 +115,8 @@ class Batch:
         hi = [(x+i*top,y+h,z+j*top) for i,j in profile]
         for i,pt in enumerate(lo):
             a = lo[i-1]
-            u = max(1,round(hypot(pt[0]-a[0],pt[2]-a[2]) / (1.85*facade)))/16
-            v = max(1,round(h/3.1))/8
-            self.face([a,pt,hi[i],hi[i-1]], c, mat, (0,0,u,0,u,v,0,v))
+            if mat=='glass':self.wall(a,pt,hi[i],hi[i-1],c,0,i,facade)
+            else:self.face([a,pt,hi[i],hi[i-1]], c, mat)
         self.face(hi, c, 'paint' if mat == 'glass' else mat)
         if y > .02:
             self.face(lo[::-1],c)
@@ -109,6 +140,19 @@ class Batch:
     def sign(self,x,y,z,w,s,index):
         h,u,v = w/8,w*s/2,1-(index+1)/8
         self.face([(x-u,y,z),(x+u,y,z),(x+u,y+h,z),(x-u,y+h,z)],'ffffff','signs',(.008,v+.003,.992,v+.003,.992,v+.122,.008,v+.122))
+
+    def display(self,width,height,base,wall,index):
+        x=width/2
+        if index!=7:
+            self.prism(0,base-.52,wall+.26,width+1.1,height+1.04,.62,'19272e')
+            for y in (base-.53,base+height+.32):
+                self.prism(0,y,wall+.6,width+1.25,.21,.27,steel)
+        z=wall+.66
+        u=(index%2)*.5+16/1536
+        v=1-(index//2+1)*.25+16/1536
+        r,t=u+736/1536,v+352/1536
+        self.face([(-x,base,z),(x,base,z),(x,base+height,z),(-x,base+height,z)],
+                  'ffffff','media',(u,v,r,v,r,t,u,t))
 
     def finish(self,collection):
         mesh = bpy.data.meshes.new(self.name)
@@ -171,43 +215,11 @@ def tower(m,x,z,w,d,h,style):
         m.prism(x,h+11,z,.5,.6,.5,red,mat='glow')
 
 
-def skyline(s,collection):
-    # Keep a clear line from each promenade to the avenue and across the side streets.
-    towers = [(-150,264,34,31,167,'IFC'),(-46,264,30,32,136,'Bank'),(56,266,29,29,115,'Center')] if s==1 else [(145,253,36,35,193,'ICC'),(251,255,68,19,56,'M+')]
-    for x,z,w,d,h,name in towers:
-        m = Batch(name)
-        tower(m,x,s*z,w,d,h,name)
-        m.finish(collection)
-    city = Batch('Skyline')
-    for j,depth in enumerate([217,264,350,396]):
-        for k in range(-5,5):
-            for t in (26,72):
-                x = k*100+t+R.randint(-3,3)
-                if j==1 and any(abs(x-a) < w/2+20 for a,_,w,*_ in towers): continue
-                if j==0 and ((s==1 and 100<x<200) or (s==-1 and -300<x<-100)): continue
-                h = R.randint(*[(16,50),(28,87),(35,100),(45,132)][j])
-                tower(city,x,s*(depth+R.randint(-4,4)),R.randint(23,34),R.randint(19,27),h,'residential')
-    city.finish(collection)
-    m = Batch('Peak foothills')
-    for i in range(2):
-        previous = None
-        for x in range(-1000,1025,25):
-            h = (91+sin(x*.021+i)*22 + sin(x*.039+s)*13+R.uniform(-6,6))*(1+i*.55)
-            row = [(x+R.uniform(-11,11), y, s*(380+i*190+k*60+R.uniform(-12,12))) for k,y in enumerate([-4,h*.32,h*.71,h,0])]
-            if previous:
-                for j in range(4):
-                    c=R.choice(['507c72','416b61','547d70','3f6e69'] if not i else ['789797','70929b'])
-                    pts = [previous[j],row[j],row[j+1],previous[j+1]]
-                    m.face(pts if s<0 else pts[::-1],c)
-            previous=row
-    m.finish(collection)
-
-
 def landmarks(s,collection):
     if s==1:
-        m=Batch('Central observation wheel')
-        x,z,r = -91,156,18
-        block(x,z,11,6,19)
+        m=Batch('Central observation wheel',(-850.65,520),.39,(1.48,1.49,1.48))
+        x,z,r = 0,0,18
+        block(-850.65,520,27,9,24)
         for side in (-1,1):
             for direction in (-1,1):
                 m.beam((x+direction*9,.25,z+side*3.6),(x,21,z+side*1.7),.7,cream,7)
@@ -217,16 +229,14 @@ def landmarks(s,collection):
                 pt = (x+r*cos(a),21+r*sin(a),z+depth)
                 m.beam(pt,(x+r*cos(b),21+r*sin(b),z+depth),.25,cream,5,'glow')
                 m.beam(pt,(x,21,z+depth),.075,steel)
-            if i%2==0:
-                u,v = x+r*cos(a),21+r*sin(a)
-                m.prism(u,v-1,z,2.3,1.8,2.8,red,.45)
-                m.prism(u,v-.5,z,2.38,1.0,2.85,'184155',.47)
-                m.prism(u,v+.55,z,2.35,.21,2.83,'ff4038',.4,mat='glow')
+            u,v = x+r*cos(a),21+r*sin(a)
+            m.prism(u,v-1,z,2.3,1.8,2.8,red,.45)
+            m.prism(u,v-.5,z,2.38,1.0,2.85,'184155',.47)
+            m.prism(u,v+.55,z,2.35,.21,2.83,'ff4038',.4,mat='glow')
         m.beam((x,21,z+2.1),(x,21,z-2.1),1.7,red,14)
         m.finish(collection)
-        m=Batch('Wan Chai exhibition hall')
-        x,z=150,216
-        block(x,z,75,42,21)
+        m=Batch('Wan Chai exhibition hall',(309.28,734.38),.08,(2.13,2.04,4.7))
+        x,z=0,0
         m.prism(x,0,z,75,15,42,'44858b',5,mat='glass')
         for i in range(-18,19):
             y = 19+9*cos(i*.086)
@@ -243,16 +253,15 @@ def landmarks(s,collection):
                 prev=p
             last=row
         m.finish(collection)
-        m=Batch('Golden Bauhinia')
-        m.beam((209,0,154),(209,3.5,154),1.6,'846354',8,tip=.62)
+        m=Batch('Golden Bauhinia',(391,639))
+        m.beam((0,0,0),(0,3.5,0),1.6,'846354',8,tip=.62)
         for i in range(5):
             t=i*tau/5
-            m.beam((209,3.4,154),(209+2*cos(t),5.8,154+2*sin(t)),.28,'f5a333',8,tip=3.2)
-        block(209,154,3,3,5)
+            m.beam((0,3.4,0),(2*cos(t),5.8,2*sin(t)),.28,'f5a333',8,tip=3.2)
+        block(391,639,3,3,5)
     else:
-        m=Batch('Tsim Sha Tsui clock')
-        x,z=-33,-155
-        block(x,z,7,7,30)
+        m=Batch('Tsim Sha Tsui clock',(-47.61,-397.82),-.22,(1.43,1.257,1.43))
+        x,z=0,0
         m.prism(x,0,z,6,25,6,'aa503a',.3)
         for i in (-1,1):
             for j in (-1,1): m.prism(x+2.85*i,0,z+2.85*j,.66,26,.66,cream)
@@ -267,94 +276,262 @@ def landmarks(s,collection):
         m.prism(x,25,z,5.4,4,5.4,cream,top=.65)
         m.beam((x,29,z),(x,35,z),.18,steel)
         m.finish(collection)
-        m=Batch('Cultural Centre')
-        for x in [-249,-151]:
-            z=-218
-            block(x,z,73,38,26)
+        m=Batch('Cultural Centre',(34.92,-422.39),-.17,(.89,1.15,2.02))
+        for x in [-37,37]:
+            z=0
             m.prism(x,0,z,72,9,39,'506976',mat='glass')
             for i in range(26):
                 m.prism(x-35+i*2.8,9,z,2.83,5+.11*(i-11)**2,39,'deb99a',top=.98)
-        for x in [-170,-85,0,85,170]:
-            for j in range(10):
-                r,t=(2 if j%2==0 else .88), (.88 if j%2==0 else 2)
-                a,b=j*pi/5,(j+1)*pi/5
-                m.face([(x,.025,-144),(x+t*sin(b),.025,-144+t*cos(b)),(x+r*sin(a),.025,-144+r*cos(a))],gold)
     m.finish(collection)
 
 
 def put(name,x,z,angle=0,scale=1):
-    layout['props'].setdefault(name,[]).append([x,z,round(angle,3),round(scale,3)])
+    layout['props'].setdefault(name,[]).append([round(x,2),round(z,2),round(angle,3),round(scale,3)])
 
 
-def waterfront(s,collection):
-    m=Batch('Quays and avenues')
-    m.floor(0,s*276,1150,292,'stone',5)
-    m.prism(0,-3,s*131,1150,2.99,2,'616765')
-    m.floor(0,s*131,1150,1.2,'paint',20,.009,'a19788')
-    for z in layout['roads']:
-        m.floor(0,s*z,1150,17,'road',8,.012)
-        for j in [-1,1]:
-            m.floor(0,s*z+j*8,1150,.14,'paint',1,.026,gold)
-            for offset in [.14,.42]: m.floor(0,s*z+j*offset,1150,.1,'paint',1,.024,cream)
-        for x in range(-450,451,9):
-            for k in [-4,4]: m.floor(x,s*z+k,3.4,.13,'paint',1,.023,cream)
-    for x in layout['streets']:
-        m.floor(x,s*252,12,166,'road',7,.03)
-        for k in range(194,302,8): m.floor(x,s*k,.18,4,'paint',1,.046,cream)
-        for z in layout['roads']:
-            for j in [-1,1]:
-                for k in range(-7,8,2): m.floor(x+j*8,s*z+k,3.1,.85,'paint',1,.037,'f9ce62')
-                for k in range(-5,6,2): m.floor(x+k,s*z+j*10,.75,2.4,'paint',1,.047,'f9ce62')
-            put('Lantern',x-11,s*(z-11),0,1.12)
-    for x in range(-440,441,20):
-        for z in (136,167):
-            if abs(x+91)<13 and s>0: continue
-            put('Lantern',x,s*z,pi if s==1 else 0)
-        if x%100 and (s<0 or abs(x+91)>15):
-            put('Palm',x+5,s*164,R.random()*tau,R.uniform(.75,1.16))
-            put('Garden',x+4,s*160,pi if s==1 else 0)
-            block(x+4,s*160,6,1.7,.61)
-        if x%40==0:
-            put('Seat',x+3,s*136,pi if s==1 else 0)
-    piers=[-235,-118,18,310] if s>0 else [-315,-62,140,242]
-    for x in range(-450,451,6):
-        if any(abs(x-u)<14 for u in piers) or (x+450)%30==0: continue
-        put('Rail',x,s*130.65)
-    for x in piers:
-        layout['piers'].append([x-10,s*111-19,x+10,s*111+19])
-        m.prism(x,-1.2,s*111,20,1.18,38,'77665a')
-        m.floor(x,s*111,20,38,'wood',6)
-        for j in [-1,1]:
-            for k in range(94,130,6):
-                m.beam((x+j*9.55,-1,s*k),(x+j*9.55,.6,s*k),.22,charcoal,8)
-                m.beam((x+j*9.55,.6,s*k),(x+j*9.55,.69,s*k),.25,gold,8)
-            for k in [103,110,117,124]:
-                m.prism(x+j*5,0,k*s,.36,5.7,.36,'397f6f')
-                m.beam((x+j*5,3,k*s),(x+j*3,5.2,k*s),.13,cream)
-        m.prism(x,5,s*113,13,.45,24,'3c7c72',top=.93)
-        m.prism(x,5.45,s*113,12.6,1.1,24,'619991',top=.58)
-        for k in [-1,1]:
-            m.prism(x,3.82,s*113+k*11.95,10.25,1.22,.18,'18444b')
-            m.sign(x,3.84,s*113+k*12.06,10,k,0 if s==1 else 1)
-    for x in range(-450,451,100):
-        for j in [-1,1]:
-            a,b=x+j*19,s*157
-            if s<0 and abs(a+33)<8: continue
-            m.prism(a,0,b,12,4.2,7,cream,.3)
-            block(a,b,12,7,4.6)
-            m.prism(a,4.15,b,13,.35,8,charcoal)
-            m.prism(a,4.5,b,12.8,.44,7.8,'176b67',top=.9)
-            m.prism(a,1,b,11,2,7.2,'285463')
-            m.sign(a,2.94,b-s*3.74,10.4,-s,R.randint(2,5))
-            m.prism(a,.98,b-s*3.8,11,.15,1,'b87343')
-            for k in range(-7,8):
-                m.prism(a+k*.76,2.65,b-s*4.1,.76,.18,1.45,cream if k%2 else red)
-                m.prism(a+k*.76,2.41,b-s*4.82,.76,.26,.08,cream if k%2 else red)
-                if k%3==0: m.prism(a+k*.75,1,b-s*3.67,.12,1.6,.12,steel)
-    m.finish(collection)
+def level(x,z):
+    return altitude(db['terrain'],x,z)
+
+
+def triangles(coords):
+    if len(coords)<3:return
+    ids=earcut.triangulate_float64(np.asarray(coords,dtype='f8'),np.array([len(coords)],dtype='uint32'))
+    for i,j,k in ids.reshape(-1,3):
+        yield coords[i],coords[k],coords[j]
+
+
+def ground(groups, land):
+    m=Batch('Land')
+    walls=Batch('Seawall')
+    for p in db['land']:
+        for i in range(0,len(p),2):
+            a,b=p[i-2],p[i-1]
+            c,d=p[i:i+2]
+            walls.face([(a,-1.5,b),(c,-1.5,d),(c,0,d),(a,0,b)],'53666b')
+    # Keep the relief triangles identical to the interpolation used for player height.
+    prepare(land)
+    for z in range(BOUNDS[1],BOUNDS[3],STEP):
+        for x in range(BOUNDS[0],BOUNDS[2],STEP):
+            tile=box(x,z,x+STEP,z+STEP)
+            if land.contains(tile):
+                a,b,c,d=(x,z),(x,z+STEP),(x+STEP,z+STEP),(x+STEP,z)
+                parts=[(a,b,d),(b,c,d)]
+            elif land.intersects(tile):
+                parts=[tri for p in valid(tile.intersection(land),.001) for tri in triangles(list(p.exterior.coords)[:-1])]
+            else:continue
+            for part in parts:
+                verts=[(u,level(u,v),v) for u,v in part]
+                m.face(verts,'ffffff' if max(pt[1] for pt in verts)<24 else '618860','stone',
+                       [s for u,v in part for s in (u/4,-v/4)])
+    m.finish(groups[1])
+    walls.finish(groups[-1])
+
+
+# Water-facing edge starts in HK80 local coordinates, followed by width, height,
+# elevation above ground and artwork. Resolve by edge rather than OSM import order.
+MEDIA={
+    (713.4,-737.5): ('TST East West',73,34,11,1),
+    (793.4,-815.7): ('TST East East',74,32,8,2),
+    (445.1,-427): ('Victoria Dockside',59,25,8,5),
+    (-141,-485): ('Star House',68,28,22,3),
+    (-469.6,-491.4): ('Ocean Terminal',45,16,5,6),
+    (-1058.6,698.5): ('Central',41,20,58,5),
+    (-737.7,981): ('Admiralty',43,21,164,4),
+    (-576.9,905.9): ('Tamar',34,17,90,1),
+    (257.5,941.7): ('Wan Chai West',36,19,99,2),
+    (591,1084.7): ('Wan Chai East',52,27,142,5),
+    (735.4,1052.6): ('Harbour Road',41,21,184,6),
+    (1485,856.8): ('Causeway Bay',35,20,83,4),
+}
+
+
+def skyline(groups):
+    chunks={}
+    mounted=set()
+    variation=random.Random(4228)
+    museum=polygon(db['blocks'][int(next(i for i,n in db['custom'].items() if n=='M+'))][1]).buffer(.3)
+    specials={'Two International Finance Centre':('IFC',59,58,405.8),
+              'International Commerce Centre':('ICC',70,70,477),
+              'Bank of China Tower':('Bank',49,49,350), 'The Center':('Center',51,51,320),
+              'Central Plaza':('Center',47,43,348)}
+    for i,(height,p) in enumerate(db['blocks']):
+        name=db['custom'].get(str(i))
+        if name in ('New Wing','Tsim Sha Tsui Clock Tower','Hong Kong Cultural Centre'): continue
+        coords=list(zip(p[::2],p[1::2]))
+        x,z=coords[0]
+        side=1 if z>0 else -1
+        # The museum's podium and slab also appear as unnamed individual building parts.
+        if name!='M+' and -1190<x<-1040 and -1275<z<-1120 and museum.covers(polygon(p)):
+            continue
+        if name in specials:
+            x,z,_=db['landmarks'][name]
+            style,w,d,h=specials[name]
+            m=Batch(name)
+            tower(m,x,z,w,d,h,style)
+            m.finish(groups[side])
+            if style=='ICC':
+                show=Batch('ICC light show',(x,z))
+                show.display(62,345,102,d/2+.18,7)
+                show.finish(groups[side])
+            continue
+        if name=='M+':
+            x,z,_=db['landmarks'][name]
+            m=Batch('M plus media facade',(x,z),-.065)
+            m.prism(0,0,0,121,14,105,'9faba6',2,mat='glass')
+            m.prism(0,14,-6,112,51,21,'8caaac',mat='glass')
+            m.display(110,49,15,4.5,0)
+            for j in range(52):m.prism(-55+j*110/51,14,5.23,.12,51,.2,'446564')
+            m.finish(groups[-1])
+            continue
+        tall=height>=80
+        span=1600 if tall else 800
+        key=('High' if tall else 'Low',floor(x/span),floor(z/span),side)
+        use=db['uses'][i]
+        style={'g':0,'a':1,'c':2,'p':3}.get(use,0 if height>=100 else 1 if height>40 else 2)
+        for j,a in enumerate(coords):
+            if a not in MEDIA:continue
+            label,w,h,y,art=MEDIA[a]
+            u,v=coords[(j+1)%len(coords)]
+            dx,dz=u-a[0],v-a[1]
+            assert hypot(dx,dz)>w+1 and y+h+.55<height and dx*side<0, label
+            show=Batch('LED '+label,((u+a[0])/2,(v+a[1])/2),atan2(dz,dx))
+            show.display(w,h,y+max(level(*p) for p in coords),0,art)
+            show.finish(groups[side])
+            mounted.add(a)
+            if use=='-':style=0
+            # Use the same visibility range as landmark towers for display hosts.
+            key=('High',floor(x/1600),floor(z/1600),side)
+        chunks.setdefault(key,[]).append((height,coords,style))
+    assert len(mounted)==len(MEDIA), set(MEDIA)-mounted
+    print('Mounted',len(mounted)+2,'media walls')
+    for key,items in sorted(chunks.items()):
+        m=Batch('%s_%d_%d_%d'%key)
+        for h,coords,style in items:
+            bases=[level(x,z) for x,z in coords]
+            bottom,top=min(bases)-.35,max(bases)+h
+            tint=variation.choice(['c2e3f4','ffebbc','afd0cb','dfe9f6','8db7dc','84c3c7','bbd0db','caa596']) if style==0 else variation.choice(['d3e1f2','f8e2d2','bbbbc4','cbdbdb','ffeadb','f1f4f8','d2c9c2','d7c1ae'])
+            phase=variation.randrange(256)
+            scale=variation.uniform(.88,1.15)
+            for j,(x,z) in enumerate(coords):
+                a,b=coords[j-1]
+                m.wall((a,bottom,b),(x,bottom,z),(x,top,z),(a,top,b),tint,style,phase,scale)
+            for tri in triangles(coords):m.face([(x,top,z) for x,z in tri],'acb4b9','glass',(.501,.999)*3)
+        m.finish(groups[key[3]])
+
+
+def waterfront(groups,land):
+    # Each terminal uses the bearing and centre of its actual minimum-area rectangle.
+    for name,p in db['piers']:
+        deck=polygon(p).minimum_rotated_rectangle
+        x,z=deck.centroid.coords[0]
+        pts=list(deck.exterior.coords)
+        length,dx,dz=max((hypot(c-a,d-b),c-a,d-b) for (a,b),(c,d) in zip(pts,pts[1:]))
+        angle=atan2(-dx,dz)
+        if cos(angle)<0:angle+=pi
+        width=min(22,deck.area/length*.75)
+        m=Batch(name,(x,z),angle)
+        for side in [-1,1]:
+            for j in range(1,int(length/7)):
+                a,b=side*width*.43,j*7-length/2
+                m.prism(a,0,b,.49,6.4,.49,'18544d')
+                m.beam((a,4,b),(.74*a,6.3,b),.19,cream)
+                block(x+a*cos(angle)-b*sin(angle),z+a*sin(angle)+b*cos(angle),.53,.53,6.4)
+                m.beam((a,5.6,b),(a,6.1,b),.31,'ffe295',8,'glow')
+            m.prism(side*width*.43,4.9,0,.31,.4,length-5,'508675')
+        m.prism(0,6.2,0,width,.49,length-4,cream)
+        m.prism(0,6.69,0,width,1.65,length-3,'367367',top=.79)
+        m.prism(0,8.2,0,width*.8,.24,(length-3)*.8,'214e4a')
+        if name=='Central Star Ferry Pier':
+            for side in (-1,1):
+                m.prism(0,4.36,(length/2-2)*side,14,1.8,.37,'164443')
+                m.sign(0,4.39,(length/2-1.79)*side,13.6,side,0)
+        m.finish(groups[1])
+    trees=STRtree([polygon(p) for h,p in db['blocks']])
+    def open_at(x,z,r=1):
+        pt=Point(x,z)
+        return land.contains(pt) and not len(trees.query(pt,predicate='dwithin',distance=r))
+    def place(name,x,z,a=0,s=1):
+        if open_at(x,z,1.2):put(name,x,z,a,s)
+    for boundary in db['land']:
+        pts=list(zip(boundary[::2],boundary[1::2]))
+        for (x,z),(u,v) in zip(pts,pts[1:]+pts[:1]):
+            dist=hypot(u-x,v-z)
+            if dist<4 or dist>2400:continue
+            dx,dz=(u-x)/dist,(v-z)/dist
+            angle=atan2(-dz,dx)
+            for j in range(int(dist/6)):
+                a,b=x+(j*6+3)*dx,z+(j*6+3)*dz
+                if not (-2600<a<2700 and -1870<b<1400):continue
+                if j%7!=3:place('Rail',a+dz*.45,b-dx*.45,angle)
+                if j%5==0:place('Lantern',a+dz*2,b-dx*2,angle)
+                if j%8==1:place('Seat',a+dz*3,b-dx*3,angle)
+                if j%11==0:place('Lifesaver',a+dz*1.1,b-dx*1.1,angle)
+                if j%4==2:place('Palm',a+dz*11,b-dx*11,angle,R.uniform(.82,1.2))
+                if j%8==4:place('Garden',a+dz*13,b-dx*13,angle)
+                if j%4==1:place('Mooring',a+dz*.64,b-dx*.64,angle)
+    # Keep fixed stops reachable, including the final gift on the open channel.
+    def snap(x,z,water=False):
+        for d in range(80):
+            for n in range(max(1,d*6)):
+                a=tau*n/max(1,d*6)
+                u,v=round(x+d*cos(a),1),round(z+d*sin(a),1)
+                pt=Point(u,v)
+                if water:
+                    if land.distance(pt)>4:return [u,v]
+                elif open_at(u,v,3) and land.contains(pt.buffer(3)) and not any(
+                        (u-i)**2+(v-j)**2<12 for key in ('Seat','Palm','Garden','Lantern') for i,j,*_ in layout['props'].get(key,[])):
+                    return [u,v]
+        raise ValueError((x,z))
+    stops=layout['points']={}
+    stops['spawn']=snap(-872,389)
+    stops['ferry']=snap(-155,-300,True)
+    stops['cake']=snap(-829,479)
+    stops['rally']=[snap(x,z) for x,z in [(193,-363),(288,-377),(402,-370),(505,-397),(614,-512)]]
+    stops['gifts']=[snap(x,z) for x,z in [(105,-373),(-60,-378),(-908,390),(-685,659)]]+[snap(-452,-30,True)]
+    stops['rides']=[[kind,*snap(x,z,kind.endswith('boat'))] for kind,x,z in [
+        ('taxi',-862,438),('convertible',-81,-446),('scooter',-812,551),('taxi',459,-544),('boat',-869,363),
+        ('police-boat',-128,-332),('boat',534,751),('scooter',-1027,-1203),('boat',-1330,-931),('boat',895,-711)]]
+    stops['patrols']=[[kind,*snap(x,z,kind=='sea')] for kind,x,z in [
+        ('land',-823,465),('land',440,697),('land',-35,-358),('land',332,-382),
+        ('sea',-617,-23),('sea',-171,-264),('sea',508,541)]]
+    stops['travel']=[[n,*snap(x,z),a] for n,x,z,a in [('Central',*stops['spawn'],-.62),('Tsim Sha Tsui',-68,-354,2.49),
+        ('Wan Chai',412,626,.6),('West Kowloon',-1154,-1184,2.91),('North Point',3070,-351,-.3),('Kai Tak',4432,-1800,2.89)]]
+    for j,(x,z) in enumerate(stops['rally']):
+        put('Lantern',x+2,z-2,0)
+        m=Batch('Avenue star '+str(j))
+        for i in range(10):
+            r,t=(1.2 if i%2==0 else .5), (.5 if i%2==0 else 1.2)
+            a,b=i*pi/5,(i+1)*pi/5
+            m.face([(x,.025,z),(x+r*sin(a),.025,z+r*cos(a)),(x+t*sin(b),.025,z+t*cos(b))],gold)
+        m.finish(groups[-1])
+    for x,z,ang,index in [(-886,379,.4,0),(-76,-364,0,1),(193,-365,0,7),(409,616,pi,6)]:
+        m=Batch('Wayfinding '+str(index),(x,z),ang)
+        for a in [-2.8,2.8]:m.prism(a,0,0,.13,3.1,.13,charcoal)
+        m.prism(0,2.3,0,6.48,.84,.14,charcoal)
+        for side in [-1,1]:m.sign(0,2.32,.075*side,6.4,side,index)
+        m.finish(groups[1 if z>0 else -1])
+    for x,z in [(-840,215),(-665,41),(-410,-92),(-255,-209),(-180,-285),(415,175),(568,383),(-865,-159),(-1410,-615)]:
+        if not land.contains(Point(x,z)): put('Buoy',x,z)
 
 
 def kit(collection):
+    m=Batch('Lifesaver')
+    m.prism(0,0,0,.09,1.56,.1,charcoal)
+    for j in range(20):
+        a,b=j*pi/10,(j+1)*pi/10
+        m.beam((.39*cos(a),1.14+.39*sin(a),.12),(.39*cos(b),1.14+.39*sin(b),.12),.092,cream if j%5==0 else 'fb4e19',7)
+    m.finish(collection)
+    m=Batch('Mooring')
+    m.prism(0,.01,0,.52,.1,.52,charcoal,.08)
+    m.beam((0,.1,0),(0,.52,0),.17,charcoal,8)
+    m.beam((0,.46,0),(0,.56,0),.23,gold,8)
+    m.finish(collection)
+    m=Batch('Buoy')
+    m.beam((0,-1,0),(0,.16,0),1.15,'a22b21',10,tip=.81)
+    m.beam((0,.16,0),(0,1.8,0),.73,red,8,tip=.42)
+    m.beam((0,1,0),(0,1.24,0),.55,cream,8,tip=.88)
+    m.beam((0,1.8,0),(0,2.35,0),.22,'fdae44',8,'glow')
+    m.finish(collection)
     m=Batch('Palm')
     for j in range(9):
         m.beam((.35*(j/9)**2,j*.65,0),(.35*((j+1)/9)**2,(j+1)*.65,0),.19-.007*j,'946a49' if j%2 else '795138',7,tip=.91)
@@ -421,25 +598,31 @@ def generate():
     OUT.mkdir(exist_ok=True, parents=True)
     shutil.copyfile(BAKES/'ripples.webp', OUT/'ripples.webp')
     sc = bpy.context.scene
-    groups={}
-    for s,name in [(1,'hk_island_landmarks'),(-1,'kowloon_landmarks')]:
-        groups[name] = new_collection(name)
-        skyline(s,groups[name])
-        landmarks(s,groups[name])
-        waterfront(s,groups[name])
+    sc.unit_settings.system='METRIC'
+    sc.unit_settings.scale_length=1
+    sc['projection']='HK80 / EPSG:2326. X east, Y north. Origin 114.17 E 22.29 N.'
+    sc['credits']='Map data © OpenStreetMap contributors, ODbL 1.0. Terrain Mapzen, USGS.'
+    groups={name:new_collection(name) for name in ['hk_island_landmarks','kowloon_landmarks']}
+    banks={1:groups['hk_island_landmarks'],-1:groups['kowloon_landmarks']}
+    land=unary_union([polygon(p).buffer(0) for p in db['land']])
+    ground(banks,land)
+    for s in banks: landmarks(s,banks[s])
+    waterfront(banks,land)
+    print('Generated stations',layout['points'])
+    skyline(banks)
     groups['street_kit']=new_collection('Street furniture masters')
     kit(groups['street_kit'])
     props=new_collection('Linked promenade furniture')
     for obj in groups['street_kit'].objects:
-        for x,z,a,k in layout['props'][obj.name[4:]]:
+        for x,z,a,k in layout['props'].get(obj.name[4:],[]):
             inst=obj.copy()
             props.objects.link(inst)
-            inst.location=(x,-z,0)
+            inst.location=(x,-z,level(x,z))
             inst.rotation_euler.z=a
             inst.scale=(k,k,k)
     groups['street_kit'].hide_render=True
     m=Batch('Harbour surface reference')
-    m.floor(0,0,3000,260,'paint',1,-.34,'277784')
+    m.floor(0,0,30000,26000,'paint',1,-.34,'277784')
     m.finish(new_collection('Water level reference'))
     bpy.ops.object.light_add(type='SUN',location=(0,0,140))
     sun=bpy.context.object
@@ -449,14 +632,14 @@ def generate():
     sun.data.color=(1,.75,.51)
     sc.world=bpy.data.worlds.new('Sea mist')
     sc.world.color=(.55,.72,.9)
-    bpy.ops.object.camera_add(location=(43,122,64))
+    bpy.ops.object.camera_add(location=(-248,187,205))
     cam=bpy.context.object
     cam.data.lens=27
-    cam.data.clip_end=2400
-    cam.rotation_euler=(Vector((-54,-209,53))-cam.location).to_track_quat('-Z','Y').to_euler()
+    cam.data.clip_end=16000
+    cam.rotation_euler=(Vector((-898,-559,122))-cam.location).to_track_quat('-Z','Y').to_euler()
     sc.camera=cam
     sc.render.engine='CYCLES'
-    sc.cycles.samples=12
+    sc.cycles.samples=5
     sc.cycles.max_bounces=1
     sc.cycles.use_denoising=False
     sc.render.threads_mode='FIXED'
@@ -469,7 +652,7 @@ def generate():
     bpy.context.preferences.filepaths.save_version=0
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':
-            area.spaces.active.clip_end=3000
+            area.spaces.active.clip_end=24000
             area.spaces.active.region_3d.view_perspective='CAMERA'
             area.spaces.active.shading.color_type='TEXTURE'
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'blender_scripts'/'Victoria Harbour.blend'),compress=True)
@@ -481,7 +664,7 @@ def generate():
         bpy.ops.object.select_all(action='DESELECT')
         for obj in collection.objects: obj.select_set(True)
         bpy.ops.export_scene.gltf(filepath=str(WORK/(name+'.glb')),use_selection=True,export_format='GLB',
-                                  export_image_format='WEBP',export_image_quality=94,export_vertex_color='MATERIAL',export_animations=False)
+                                  export_image_format='WEBP',export_image_quality=94,export_vertex_color='ACTIVE',export_animations=False)
     print(json.dumps({'solids':len(layout['blocks']),'instances':sum(map(len,layout['props'].values()))}))
 
 

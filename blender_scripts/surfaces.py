@@ -2,6 +2,7 @@
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from facades import facades, make_media
 
 RNG = np.random.default_rng(2104)
 
@@ -40,26 +41,8 @@ def make_surfaces(folder):
                 v -= (((u % span - 7)**2 + (y % h - 8)**2) < 5) * 90
         rgb(np.array(base) + v[:, :, None]).save(folder / (name + '.png'))
 
-    glass = Image.new('RGB', (512, 512), '#303b50')
-    light = Image.new('RGB', (512, 512))
-    d, e = ImageDraw.Draw(glass), ImageDraw.Draw(light)
-    for row in range(8):
-        tone = RNG.integers(-8, 16)
-        for col in range(16):
-            i, j = col * 32, row * 64
-            a = tone + RNG.integers(-24, 30)
-            d.rectangle((i, j, i+31, j+58), (66, 87, 100))
-            d.rectangle((i+1, j+1, i+29, j+45), (119+a, 161+a, 181+a))
-            d.line((i, j, i+31, j), '#bed3d4', 2)
-            d.line((i+1, j+1, i+1, j+56), '#aec1c2', 2)
-            d.rectangle((i+3, j+2, i+29, j+RNG.integers(3, 19)), (96+a, 124+a, 144+a))
-            if RNG.random() < .38:
-                tint = RNG.choice(['#ffd792', '#ffb668', '#b7f3ff', '#fcf2cb', '#7ad1fb'])
-                e.rectangle((i+3, j+7, i+28, j+43), tint)
-                e.line((i+17, j+21, i+17, j+43), '#423538', 2)
-                e.rectangle((i+3, j+39, i+RNG.integers(6, 22), j+43), '#563239')
-    glass.save(folder / 'glass.png')
-    light.save(folder / 'lights.png')
+    facades(folder)
+    make_media(folder)
 
     signs = Image.new('RGB', (1024, 1024))
     d = ImageDraw.Draw(signs)

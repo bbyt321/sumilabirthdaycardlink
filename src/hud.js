@@ -1,4 +1,5 @@
-import {createElement,Camera,Pause,Sunset,Sun,Moon,PawPrint,ArrowBigUp,Repeat2,CarFront,Bean,Dog,Fish,Waves,ArrowUp,LogOut,Volume2,Ship} from 'lucide';
+import {createElement,Camera,Pause,Sunset,Sun,Moon,PawPrint,ArrowBigUp,Repeat2,CarFront,Bean,Dog,Fish,Waves,ArrowUp,LogOut,Volume2,Ship,MapPin,X} from 'lucide';
+import {district,isWater} from './districts.js';
 
 export function prepareControls() {
   const find = name=>document.querySelector(name);
@@ -50,7 +51,7 @@ export function prepareControls() {
 export function drawMap(game,layout) {
   const ctx=game.minimapContext;
   const player=game.player.position;
-  const scale=game.player.userData.mounted ? .53 : .85;
+  const scale=game.player.userData.mounted||isWater(player.x,player.z) ? .18 : .52;
   ctx.save();
   ctx.fillStyle='#227c92';
   ctx.fillRect(0,0,220,220);
@@ -58,17 +59,7 @@ export function drawMap(game,layout) {
   ctx.rotate(game.cameraYaw);
   ctx.scale(scale,scale);
   ctx.translate(-player.x,-player.z);
-  for(const s of [1,-1]){
-    ctx.fillStyle='#8eaa91';
-    ctx.fillRect(-500,s*layout.shore,1000,280*s);
-    ctx.fillStyle='#efe8cb';
-    ctx.fillRect(-500,s*layout.shore,1000,24*s);
-    for (const z of layout.roads) ctx.fillRect(-500,s*z-7,1000,14);
-    for (const x of layout.streets) ctx.fillRect(x-5,166*s,10,200*s);
-  }
-  for(const [x,z,b,d] of layout.piers) ctx.fillRect(x,z,b-x,d-z);
-  ctx.fillStyle='#536e6d';
-  for(const [x,z,b,d] of layout.blocks) if(Math.abs(x-player.x)<245&&Math.abs(z-player.z)<245)ctx.fillRect(x,z,b-x,d-z);
+  drawBase(ctx,scale);
   function point(obj,color,radius) {
     const {x,z}=obj.position;
     ctx.fillStyle=color;
@@ -91,4 +82,63 @@ export function drawMap(game,layout) {
   ctx.lineWidth=4;
   ctx.beginPath(); ctx.moveTo(0,-20);ctx.lineTo(13,11);ctx.lineTo(0,6);ctx.lineTo(-13,11);ctx.closePath();ctx.stroke();ctx.fill();
   ctx.restore();
+}
+
+function drawBase(ctx,scale){
+  const [x0,z0,x1,z1]=district.bounds;
+  ctx.drawImage(district.chart,x0,z0,x1-x0,z1-z0);
+  ctx.save();
+  ctx.strokeStyle='#aeedef';ctx.lineWidth=1.9/scale;ctx.setLineDash([6/scale,5/scale]);
+  for(const path of district.routes){
+    ctx.beginPath();ctx.moveTo(path[0],path[1]);
+    for(let i=2;i<path.length;i+=2)ctx.lineTo(path[i],path[i+1]);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function bindChart(game,layout){
+  const panel=document.querySelector('#travel-menu');
+  const canvas=panel.querySelector('canvas');
+  const ctx=canvas.getContext('2d');
+  const stations=layout.points.travel;
+  panel.querySelector('[data-close]').replaceChildren(createElement(X));
+  for(const stop of stations){
+    const button=document.createElement('button');
+    button.append(createElement(MapPin),stop[0]);
+    button.onclick=()=>{
+      game.resetPlayerAtPier(stop);
+      game.toggleModal('travel-menu',false);
+      game.showToast(stop[0]);
+      game.saveState();
+    };
+    panel.querySelector('.stations').append(button);
+  }
+  function open(){
+    if(game.paused)return;
+    game.toggleModal('travel-menu',true);
+    const p=game.player.position;
+    const [x0,z0,x1]=district.bounds;
+    const scale=canvas.width/(x1-x0);
+    ctx.save();ctx.scale(scale,scale);ctx.translate(-x0,-z0);
+    drawBase(ctx,scale);
+    function dot(x,z,color,size){
+      ctx.beginPath();ctx.arc(x,z,size/scale,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+      ctx.lineWidth=4/scale;ctx.strokeStyle='#122e3b';ctx.stroke();
+    }
+    for(const marker of game.markers)if(marker.visible)dot(marker.position.x,marker.position.z,'#ffc150',10);
+    ctx.font=`bold ${28/scale}px sans-serif`;ctx.lineWidth=8/scale;ctx.lineJoin='round';
+    for(const [i,[name,x,z]] of stations.entries()){
+      dot(x,z,'#58dfcd',10);
+      const dx=[-21,20,18,-20,15,18][i],dz=[21,-25,49,-33,0,-20][i];
+      ctx.textAlign=dx<0?'right':'left';ctx.strokeStyle='#193449';ctx.fillStyle='#fff9e5';ctx.lineWidth=8/scale;
+      ctx.strokeText(name,x+dx/scale,z+dz/scale);ctx.fillText(name,x+dx/scale,z+dz/scale);
+    }
+    dot(p.x,p.z,'#ffffff',15);
+    ctx.restore();
+    ctx.fillStyle='#0a2538';ctx.font='bold 25px sans-serif';
+    ctx.fillRect(32,canvas.height-34,scale*2000,6);ctx.fillText('2 km',32,canvas.height-46);
+  }
+  game.minimap.onclick=open;
+  game.minimap.onkeydown=event=>{if(event.key==='Enter')open();};
 }

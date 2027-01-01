@@ -1,0 +1,78 @@
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import dogUrl from '../assets/models/pomeranian.glb?url';
+import sharkUrl from '../assets/models/blahaj.glb?url';
+
+function prepare({scene}, name) {
+  const bones = {};
+  scene.name=name;
+  scene.traverse(obj=>{
+    if (obj.isBone) {
+      obj.userData.bind=obj.quaternion.clone();
+      bones[obj.name]=obj;
+    }
+    if (!obj.isMesh) return;
+    obj.castShadow=true;
+    obj.receiveShadow=true;
+    const m=obj.material;
+    if(m.name==='Plume'){
+      m.side=THREE.DoubleSide;
+      m.transparent=false;
+      m.depthWrite=true;
+      m.alphaTest=.48;
+      obj.castShadow=false;
+      m.emissive.setRGB(.17,.145,.11);
+    }
+    if(m.name==='Coat')m.emissive.setRGB(.078,.068,.053);
+    if(m.name.startsWith('Detail'))m.side=THREE.DoubleSide;
+  });
+  scene.userData.bones=bones;
+  scene.userData.phase=0;
+  return scene;
+}
+
+export async function loadCompanions(){
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const [dog,shark]=await Promise.all([loader.loadAsync(dogUrl),loader.loadAsync(sharkUrl)]);
+  return [prepare(dog,'Pomeranian'),prepare(shark,'BLÅHAJ')];
+}
+
+const euler=new THREE.Euler();
+const delta=new THREE.Quaternion();
+function pose(bone,x=0,y=0,z=0){
+  delta.setFromEuler(euler.set(x,y,z));
+  bone.quaternion.copy(bone.userData.bind).multiply(delta);
+}
+
+const limbs=['FrontL','RearR','RearL','FrontR'];
+export function animateCompanion(model,dog,sea,move,dt,time,airborne,action){
+  const data=model.userData, bones=data.bones;
+  data.phase+=dt*(dog?5+move*12:3.2+move*6.5);
+  const t=data.phase;
+  const kick=Math.max(0,action-(dog?.61:.7));
+  if(dog){
+    const stride=airborne?.08:sea?.77:move*.66;
+    for(let i=0;i<4;i++){
+      const step=Math.sin(t+(i<2?0:Math.PI));
+      pose(bones[limbs[i]],step*stride+(airborne?(i===0||i===3?-.65:.63):0));
+      pose(bones[limbs[i]+'Paw'],Math.max(0,Math.cos(t)*(i<2?1:-1))*stride*.76);
+    }
+    pose(bones.Head,.035*Math.sin(t*.5)-kick*.65,.13*Math.sin(time*1.84)*(1-move),Math.cos(time*1.7)*.052);
+    pose(bones.Jaw,.05+.04*Math.sin(time*6)+kick*.88);
+    pose(bones.Tail,.05*Math.sin(t),.31*Math.sin(time*7),.12*Math.cos(time*7));
+    model.position.y=.004+.014*move*Math.abs(Math.cos(t))+.002*Math.sin(time*3.5);
+    model.rotation.x=sea?-.11:0;
+    model.rotation.z=.026*move*Math.cos(t);
+  }else{
+    const stroke=(sea?.17:.065)+.19*move;
+    pose(bones.Spine,0,stroke*.52*Math.sin(t));
+    pose(bones.Tail,0,stroke*Math.sin(t-.84)+kick*.87);
+    pose(bones.Fluke,0,stroke*1.28*Math.sin(t-1.73));
+    pose(bones.FinL,.08*Math.cos(t),0,-.145*Math.sin(t*.57));
+    pose(bones.FinR,.08*Math.cos(t),0,.145*Math.sin(t*.57));
+    model.position.y=sea?.009*Math.sin(t*.5):-.008+Math.abs(Math.sin(t))*.13*move;
+    model.rotation.z=.048*Math.sin(t*.5);
+    model.rotation.x=airborne?-.26:sea?.032*Math.sin(t*.57):-.08*move*Math.sin(t);
+  }
+}

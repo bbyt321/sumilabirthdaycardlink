@@ -126,9 +126,36 @@ button { -webkit-tap-highlight-color:transparent; touch-action:none; }
 .modal,.letter-card { max-height:92dvh;overflow:auto;touch-action:pan-y; }
 .modal-shell {padding:12px;}
 .modal { padding:18px;background:#0d2438f7; }
+#update-check-button[hidden] { display:none; }
+#update-check-button { align-items:center; }
+#update-status { font-size:12px; }
+#update-modal { z-index:16; }
+#update-modal .modal { padding:24px; border-top:3px solid var(--gold); }
+#update-info { font-size:14px; line-height:1.55; color:#d0dee6; margin:12px 0 22px; }
+.update-actions { display:flex; gap:12px; }
+.update-actions > * { display:flex; min-height:48px; padding:8px 16px; align-items:center; justify-content:center; border:1px solid var(--line); color:var(--ink); background:none; border-radius:5px; font-size:14px; cursor:pointer; }
+#update-download { flex:1; gap:10px; background:var(--gold); color:#102538; font-weight:750; text-decoration:none; }
+#update-download span { font-weight:550; font-size:12px; }
+#update-download:focus-visible { outline:2px solid white; outline-offset:3px; }
+@media (max-height:430px) and (min-width:560px) {
+  #pause-menu .modal { width:min(620px,100%); }
+  #pause-menu .pause-grid:has(#update-check-button:not([hidden])) { grid-template-columns:1fr 1fr; }
+  #pause-menu .menu-row { align-items:center; padding:8px 10px; min-height:44px; gap:6px; }
+}
 .close-button { min-height:40px;padding:6px 16px; }
 .photo-mode .hud > *:not(.topbar):not(.mobile-controls),.photo-mode .top-actions > *:not(#photo-button),.photo-mode .mobile-controls > *:not(.camera-zone) {visibility:hidden;}
 .photo-mode #photo-button { opacity:.35; }
+.hud .minimap { pointer-events:auto;cursor:pointer;z-index:4; }
+.chart-panel { max-width:100%;display:flex;background:#112b39;color:#fff7e3;max-height:94dvh;overflow:hidden; }
+.chart-panel canvas { width:min(133dvh,calc(100vw - 226px));height:auto;aspect-ratio:1.5;align-self:center; }
+.chart-side { width:192px;display:flex;flex-direction:column;max-height:92dvh; }
+.chart-side .modal-head { padding:0 6px 0 14px;min-height:44px;margin:0; }
+.chart-side button { display:flex;gap:10px;align-items:center;text-align:left;min-height:44px;padding:6px 12px;color:inherit; }
+.chart-side button svg { width:17px;height:17px;color:#8ce3d3; }
+.stations { display:grid;overflow:auto;touch-action:pan-y; }
+.stations button { background:#193a49;border-top:1px solid #345664;font-weight:600;font-size:13px;touch-action:pan-y; }
+.stations button:active,.stations button:hover { background:#226a73; }
+.map-credit { color:#c5d7dd;font-size:11px;line-height:1.4;margin:12px 0 0; }
 @media (pointer:coarse), (max-width:960px) {
   .hud { --left:max(16px,env(safe-area-inset-left));--right:max(16px,env(safe-area-inset-right));--bottom:max(16px,env(safe-area-inset-bottom));--radar:clamp(74px,23dvh,110px); }
   .minimap { top:max(15px,env(safe-area-inset-top));left:var(--left);bottom:auto;width:var(--radar);height:var(--radar);border-width:2px; }

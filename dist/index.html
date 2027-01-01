@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#0b151d" />
     <meta name="description" content="Victoria Harbour Chaos Birthday Edition" />
     <title>Victoria Harbour Chaos</title>
-    <script type="module" crossorigin src="/assets/index-D6PO0tLF.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-bnR5Zc2_.css">
+    <script type="module" crossorigin src="/assets/index-DaIh5oJc.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CED6aMHF.css">
   </head>
   <body>
     <div id="app">
@@ -19,6 +19,7 @@
         <h1>Victoria Harbour Chaos</h1>
         <p id="loading-status">Warming up the harbour lights</p>
         <div class="loading-track"><span id="loading-bar"></span></div>
+        <small class="map-credit">Map data © OpenStreetMap contributors · ODbL 1.0</small>
       </div>
 
       <div id="rotate-banner" class="rotate-banner" aria-hidden="true">
@@ -69,7 +70,7 @@
           <div class="resource-track"><span id="resource-bar"></span></div>
         </div>
 
-        <canvas id="minimap" class="minimap" width="220" height="220" aria-label="Harbour minimap"></canvas>
+        <canvas id="minimap" class="minimap" width="220" height="220" role="button" tabindex="0" aria-label="Open harbour map and fast travel" title="Harbour map and fast travel"></canvas>
 
         <div class="controls-hint panel-glass">
           <span><kbd>WASD</kbd> Move</span><span><kbd>SPACE</kbd> Jump</span><span><kbd>B</kbd> Action</span><span><kbd>E</kbd> Ride</span>
@@ -91,16 +92,39 @@
         <div id="center-reticle" class="center-reticle" aria-hidden="true"></div>
       </div>
 
+      <div id="travel-menu" class="modal-shell hidden" aria-hidden="true">
+        <div class="chart-panel" role="dialog" aria-label="Victoria Harbour map">
+          <canvas width="1440" height="960" aria-label="Victoria Harbour with ferry routes and missions"></canvas>
+          <div class="chart-side">
+            <div class="modal-head"><strong>Fast travel</strong><button aria-label="Close map" title="Close map" data-close="travel-menu"></button></div>
+            <div class="stations"></div>
+          </div>
+        </div>
+      </div>
       <div id="pause-menu" class="modal-shell hidden" aria-hidden="true">
         <div class="modal panel-glass">
           <div class="modal-head"><div><span class="mission-kicker">VICTORIA HARBOUR</span><h2>Paused</h2></div><button class="close-button" data-close="pause-menu">Resume</button></div>
           <div class="pause-grid">
+            <button id="update-check-button" class="menu-row" type="button" hidden><span id="update-label">App update</span><strong id="update-status" aria-live="polite">Check for updates</strong></button>
             <button id="graphics-button" class="menu-row"><span>Graphics</span><strong id="graphics-value">BALANCED</strong></button>
             <button id="audio-button" class="menu-row"><span>Audio</span><strong id="audio-value">ON</strong></button>
             <button id="unstuck-button" class="menu-row"><span>Unstuck</span><strong>RETURN TO CENTRAL PIER</strong></button>
           </div>
           <p class="modal-note">Your progress is saved locally on this device.</p>
+          <p class="map-credit">Map data © OpenStreetMap contributors · ODbL 1.0<br>www.openstreetmap.org/copyright · Data in hk-map.json<br>Terrain from Mapzen · SRTM and GMTED2010 courtesy of USGS</p>
         </div>
+      </div>
+
+      <div id="update-modal" class="modal-shell hidden" aria-hidden="true">
+        <section class="modal panel-glass" role="dialog" aria-modal="true" aria-labelledby="update-version" aria-describedby="update-current update-info">
+          <span id="update-current" class="mission-kicker"></span>
+          <h2 id="update-version"></h2>
+          <p id="update-info">Open the APK from your browser's downloads and choose Update. Your progress stays on this phone.</p>
+          <div class="update-actions">
+            <button type="button" data-close="update-modal">Later</button>
+            <a id="update-download">Download APK <span id="update-size"></span></a>
+          </div>
+        </section>
       </div>
 
       <div id="letter-modal" class="modal-shell hidden" aria-hidden="true">

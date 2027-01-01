@@ -6,3 +6,6 @@ android/app/build/
 blender_renders/
 __pycache__/
 *.blend1
+*.jks
+*.keystore
+*.apk.idsig

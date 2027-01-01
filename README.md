@@ -1,6 +1,6 @@
 # Victoria Harbour Chaos
 
-An offline Android birthday sandbox set across a compressed Victoria Harbour. The APK includes both Blender shores, the street furniture, baked texture sheets and the Meshopt decoder. The game uses Three.js inside Capacitor and saves progress on the phone.
+An Android birthday sandbox around Victoria Harbour. [Open the APK download page](./docs/index.html). The APK includes both Blender shores, characters, 14 waterfront displays, building textures, map data and the Meshopt decoder. The game uses Three.js inside Capacitor and saves progress on the phone. Gameplay works offline.
 
 ## Build the APK
 
@@ -13,11 +13,21 @@ pnpm run android:build
 
 The signed debug build is `android/app/build/outputs/apk/debug/app-debug.apk`. The app opens in landscape. Balanced mode uses adaptive resolution, a 1.375 pixel ratio ceiling and shorter prop distances. High Detail raises the ceiling to 1.5 on touchscreens and draws more distant street furniture.
 
+## Publish an update
+
+1. Use the original signing machine and keep a secure backup of its Android signing key outside the repository. Existing sideloaded copies use that machine's debug certificate. The release variant disables debugging and retains the same certificate to support upgrades. A fresh debug key cannot update those copies.
+2. Set a higher `major.minor.patch` version in `package.json`. The Android build derives the version code as `major * 1000000 + minor * 1000 + patch`.
+3. Run `pnpm run android:release` with Android build tools 35.0.0 installed. It verifies the signing certificate, application ID, version and release configuration. It also stages the signed APK in `docs/`, updates the download link and creates `docs/update.json` with its file size and SHA-256.
+4. Verify with `node scripts/package-apk.js --verify` and `pnpm run test:updates`. In the repository's Pages settings, select GitHub Actions as the publishing source. Push the updated project including `docs/` to `main`.
+5. The workflow checks the source build, uploads the locally signed APK, creates a release named `v<version>` and deploys `docs/` to Pages. It refuses to replace a published version with a different file. Keep the APK and manifest publicly readable for unauthenticated Android clients. No signing key is needed in CI.
+
+Install v1.3.0 manually over any older version. On launch and resume, Android checks the latest stable GitHub release and the Pages manifest, at most once every six hours after a successful check. An unsuccessful check can retry after ten minutes. The pause menu's **App update** action checks immediately. Only an available newer APK opens the notice. Choose **Later** to keep playing or **Download APK** to open the browser, then use Android's **Update** option. Check `docs/releases.js` when moving the repository or changing its Pages address.
+
 ## Controls
 
 `WASD` or arrow keys move. `Shift` sprints or boosts. `Space` jumps or breaches. `B` borks or tail-slaps. `C` switches the Pomeranian and BLÅHAJ. `E` or `F` boards a nearby ride. `G` throws a cucumber distraction. Drag the mouse to orbit the camera.
 
-The HUD provides time-of-day, photo mode, graphics, audio, and unstuck controls. Progress is saved in `localStorage` under `vhc-save`.
+Tap the circular minimap to open the harbour chart. Choose Central, Tsim Sha Tsui, Wan Chai, West Kowloon, North Point or Kai Tak to fast travel. The main menu provides graphics, audio and unstuck controls. Mission progress is saved in `localStorage` under `vhc-save`.
 
 ## Birthday configuration
 
@@ -25,7 +35,9 @@ Edit [`config.js`](./config.js) to change the recipient name, message, notes, an
 
 ## Map sources
 
-Open `blender_scripts/Victoria Harbour.blend` in Blender 4.5 or use the [asset generation notes](assets/models/README.md) to regenerate both shores and the collision layout. The game animates the water and boats at runtime.
+The 16.8 by 11.2 km map uses Hong Kong 1980 Grid coordinates with one unit per metre. The origin is 114.17 E, 22.29 N. The map covers the main harbour and surrounding districts. It has simplified shorelines, selected street and building outlines, estimated heights where data is missing, and a smoothed elevation grid. Street widths, roof shapes, interiors, multi-level junctions and decorative objects are artistic approximations. The game renders roads, grass, water, boat movements and companion poses at runtime.
+
+Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). The derived map database is included as `public/hk-map.json` and in the APK as `assets/public/hk-map.json`. Terrain from Mapzen, SRTM and GMTED2010 courtesy of the US Geological Survey. See the [asset generation notes](assets/models/README.md) for sources and Blender instructions.
 
 ## Local gameplay checks
 
@@ -33,7 +45,10 @@ With Playwright and Chromium installed, run these commands from the project root
 
 ```bash
 node tests/play.cjs --source
-node tests/play.cjs android/app/build/outputs/apk/debug/app-debug.apk --quick
+node tests/skyline.cjs
+node tests/play.cjs docs/*.apk --quick
+node tests/play.cjs docs/*.apk --updates
+node tests/download.cjs
 ```
 
-The source test simulates phone input and mission transitions. The APK test reads the bundled files from the ZIP archive and renders them in Chromium. It cannot measure Android WebView frame rates. Screenshots go to `blender_renders/`.
+The source test simulates phone input and mission transitions. The skyline test checks the displays from eight angles. The APK tests render the bundled files in Chromium, optionally simulating the Android bridge and update endpoints. They cannot measure Android WebView frame rates. The download test checks screen layouts and compares the downloaded APK against its manifest. Screenshots go to `blender_renders/`.

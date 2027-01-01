@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { GAME_CONFIG } from '../config.js';
 import { InputManager } from './input.js';
-import { loadHarbour, passable, stopCamera, isWater, layout } from './harbour.js';
+import { loadHarbour, passable, stopCamera, isWater, layout, groundAt, district } from './harbour.js';
+import { loadCompanions, animateCompanion } from './companions.js';
 import { batchActor, Effects, contact } from './effects.js';
-import { prepareControls, drawMap } from './hud.js';
+import { prepareControls, drawMap, bindChart } from './hud.js';
+import { AppUpdates } from './app-updates.js';
 import './style.css';
 
 const TAU = Math.PI * 2;
-const WORLD = { xMin: -440, xMax: 440, zMin: -330, zMax: 330 };
-const SPAWN = new THREE.Vector3(-108,0,143);
+const places=layout.points;
+const point=([x,z])=>({x,z});
+const SPAWN = new THREE.Vector3(places.spawn[0],0,places.spawn[1]);
 const THEME_ORDER = ['day', 'sunset', 'night'];
 const THEME_LABELS = { day: 'DAY', sunset: 'SUNSET', night: 'NIGHT' };
 const THEME_COLORS = {
@@ -30,28 +33,6 @@ function material(color, options = {}) {
 
 function basicMaterial(color, options = {}) {
   return new THREE.MeshBasicMaterial({ color, ...options });
-}
-
-function makeSurfaceTexture(base, flecks, repeatX = 1, repeatY = 1) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const context = canvas.getContext('2d');
-  context.fillStyle = base;
-  context.fillRect(0, 0, 256, 256);
-  for (let index = 0; index < 1100; index += 1) {
-    context.globalAlpha = 0.08 + Math.random() * 0.16;
-    context.fillStyle = flecks[index % flecks.length];
-    const size = 1 + Math.random() * 3;
-    context.fillRect(Math.random() * 256, Math.random() * 256, size, size);
-  }
-  context.globalAlpha = 1;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(repeatX, repeatY);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
 }
 
 function box(width, height, depth, mat, x = 0, y = 0, z = 0) {
@@ -138,140 +119,6 @@ class AudioDirector {
   birthday() {
     [392, 392, 440, 392, 523, 494, 392, 392, 440, 392, 587, 523].forEach((note, index) => this.tone(note, 0.24, 'sine', 0.08, index * 0.26));
   }
-}
-
-function createPomeranian() {
-  const group = new THREE.Group();
-  group.name = 'Pomeranian';
-  const fur = material(0xfffdf7, { roughness: 0.86 });
-  const warmFur = material(0xe9dfcd, { roughness: 0.94 });
-  const dark = material(0x182228, { roughness: 0.35 });
-  const pink = material(0xe99e9e, { roughness: 0.55 });
-  const collarMat = material(0xd56557, { roughness: 0.62 });
-  group.add(sphere(1.0, fur, [1.2, 0.95, 1.15], 0, 1.45, 0));
-  group.add(sphere(0.9, fur, [1.05, 1.08, 1.0], 0, 2.55, -0.22));
-  group.add(sphere(0.5, warmFur, [1.35, 0.75, 0.6], 0, 2.1, 0.82));
-  group.add(sphere(0.19, dark, [1.1, 0.8, 0.7], 0, 2.18, 1.33));
-  [-0.64, 0.64].forEach((x) => {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.47, 1.02, 5), fur);
-    ear.position.set(x, 3.32, -0.18);
-    ear.rotation.z=-x*.4;
-    ear.rotation.y = Math.PI / 4;
-    group.add(ear);
-    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.215, 0.61, 4), pink);
-    inner.position.set(x, 3.32, 0.015);
-    inner.rotation.z=-x*.4;
-    inner.rotation.y = Math.PI / 4;
-    group.add(inner);
-  });
-  [-0.38, 0.38].forEach((x) => {
-    group.add(sphere(0.14, material(0xfffdf7, { roughness: 0.3 }), [1, 1.05, 0.65], x, 2.72, 0.66));
-    group.add(sphere(0.095, dark, [1, 0.95, 0.7], x, 2.72, 0.75));
-    group.add(sphere(0.028, basicMaterial(0xffffff), [1, 1, 0.7], x - 0.025, 2.755, 0.81));
-  });
-  [-0.64, -0.34, 0, 0.34, 0.64].forEach((x, index) => {
-    const tuft = sphere(0.31, index % 2 ? fur : warmFur, [0.9, 0.86, 0.72], x, 2.28 + (index % 2) * 0.05, 0.86);
-    tuft.rotation.z = x * -0.34;
-    group.add(tuft);
-  });
-  [-0.84, -0.42, 0.42, 0.84].forEach((x) => {
-    const shoulderFluff = sphere(0.38, fur, [0.92, 0.82, 0.9], x, 1.55, 0.05);
-    shoulderFluff.rotation.z = x * 0.22;
-    group.add(shoulderFluff);
-  });
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.08, 8, 18), collarMat);
-  collar.position.set(0, 2.1, 0);
-  group.add(collar);
-  const charm = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), material(0xf4c76d, { metalness: 0.35, roughness: 0.3, emissive: 0x7b4814, emissiveIntensity: 0.25 }));
-  charm.position.set(0, 1.94, 0.67);
-  group.add(charm);
-  const legs = [];
-  [-0.56, 0.56].forEach((x) => [-0.46, 0.46].forEach((z) => {
-    const leg = sphere(0.3, fur, [0.72, 1.38, 0.76], x, 0.62, z);
-    group.add(leg);
-    legs.push(leg);
-  }));
-  const tail = new THREE.Group();
-  tail.position.set(0, 1.95, -0.98);
-  tail.add(sphere(0.53, fur, [1.1, 1.15, 1.0], 0, 0.2, -0.18));
-  tail.add(sphere(0.4, fur, [1, 1.15, 1], 0, 0.55, -0.22));
-  tail.rotation.x = -0.5;
-  group.add(tail);
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 12), material(0xd95d56));
-  hat.position.set(0, 3.75, -0.2);
-  hat.rotation.z = -0.12;
-  group.add(hat);
-  for(let i=0;i<3;i++){
-    const r=.408-i*.104;
-    group.add(cylinder(r-.024,r+.017,.068,material(0xffd469),0,3.4+i*.21,-.2,14));
-  }
-  group.add(sphere(.11,material(0xffd378),[1,1,1],.06,4.2,-.2));
-  for (let i=0;i<20;i++) {
-    const a=i*TAU/20;
-    const tuft=sphere(.31,i%3===0 ? warmFur : fur,[.94,1.32,.9],.93*Math.cos(a),1.87+.12*Math.sin(i*1.3),.89*Math.sin(a));
-    tuft.rotation.z=.32*Math.cos(a);
-    group.add(tuft);
-  }
-  for(let j=0;j<7;j++) tail.add(sphere(.305,warmFur,[1,.95,.95],Math.cos(j*.43)*.36,.37+.41*Math.sin(j*.43),-.3));
-  group.userData = { legs, tail, hat, baseScale: 1 };
-  batchActor(tail);
-  return batchActor(group,[...legs,hat]);
-}
-
-function createBlahaj() {
-  const group = new THREE.Group();
-  group.name = 'BLÅHAJ';
-  const blue = material(0x6d9eb1, { map: makeSurfaceTexture('#6d9eb1', ['#91b7be', '#4e7e90', '#78a8b5'], 2, 2), roughness: 0.92 });
-  const belly = material(0xf4f0df, { roughness: 0.98 });
-  const mouth = material(0xd66d76, { roughness: 0.8 });
-  const dark = material(0x10242d, { roughness: 0.5 });
-  group.add(sphere(1.0, blue, [1.38, 0.78, 1.7], 0, 1.05, 0));
-  group.add(sphere(0.74, belly, [1.22, 0.48, 1.13], 0, 0.82, 0.78));
-  group.add(sphere(.88, blue, [1.31,.77,1.15], 0, 1.12,.96));
-  group.add(sphere(.85, belly, [1.21,.54,1.18],0,.84,.99));
-  group.add(sphere(.5, mouth, [1.35,.49,.32],0,1.0,1.93));
-  group.add(sphere(.45, material(0x863044), [1.24,.38,.32],0,.99,1.98));
-  [-.77,.77].forEach((x) => {
-    group.add(sphere(.13,dark,[1,1,.84], x,1.31,1.65));
-    group.add(sphere(.04, basicMaterial(0xffffff), [1,1,.7],x-.024,1.35,1.752));
-  });
-  [-.34,-.17,0,.17,.34].forEach((x) => {
-    const tooth = new THREE.Mesh(new THREE.ConeGeometry(.085,.135,4), belly);
-    tooth.position.set(x,1.095,2.114-x*x*.28);
-    tooth.rotation.x = Math.PI;
-    group.add(tooth);
-  });
-  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.54, 1.34, 8), blue);
-  dorsal.position.set(0, 1.92,-.13);
-  dorsal.scale.x=.57;
-  dorsal.rotation.x = -.34;
-  group.add(dorsal);
-  [-1, 1].forEach((side) => {
-    const fin = sphere(0.8, blue, [0.95, 0.24, 0.48], side * 1.25, 0.97, 0.06);
-    fin.rotation.z = side * -0.32;
-    fin.rotation.y = side * 0.2;
-    group.add(fin);
-  });
-  const tail = new THREE.Group();
-  tail.position.set(0, 1.0, -1.55);
-  const tailStem = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.35, 8), blue);
-  tailStem.rotation.x = -Math.PI / 2;
-  tailStem.position.z = -0.58;
-  tail.add(tailStem);
-  [-1, 1].forEach((side) => {
-    const fin = sphere(.54,blue,[.35,1.31,.58],0,side*.45,-1.13);
-    fin.rotation.x = -side*.63;
-    tail.add(fin);
-  });
-  group.add(tail);
-  const seamCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-1.02, 0.9, -0.85), new THREE.Vector3(-1.24, 1.0, -0.35),
-    new THREE.Vector3(-1.3, 1.0, 0.4), new THREE.Vector3(-1.05, 0.9, 1.0)
-  ]);
-  group.add(new THREE.Mesh(new THREE.TubeGeometry(seamCurve, 16, 0.025, 5, false), material(0xa9c1bc, { roughness: 1 })));
-  group.userData = { tail, fins: group.children.filter((child) => child.geometry instanceof THREE.ConeGeometry), baseScale: 1 };
-  batchActor(tail);
-  return batchActor(group);
 }
 
 function createKappa(position, role = 'land') {
@@ -430,7 +277,7 @@ function createVehicle(type, position) {
     group.add(box(1.6, 0.1, 0.1, basicMaterial(type === 'police-boat' ? 0xf26a63 : 0xf4d36c), 0, 2.55, 0));
   }
   if (type === 'taxi') group.add(box(0.29, 0.18, 0.63, basicMaterial(0xffefbd), 0, 1.64, 0));
-  group.userData = { type, speed: isBoat ? 15 : scooter?12:17, mounted: false, isBoat };
+  group.userData = { type, speed: isBoat ? 25 : scooter?13:19, mounted: false, isBoat };
   return batchActor(group);
 }
 
@@ -500,7 +347,7 @@ class HarbourGame {
     this.audio = new AudioDirector();
     this.clock = new THREE.Clock();
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 1600);
+    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, .055, 5600);
     this.renderer = null;
     this.sun = null;
     this.hemi = null;
@@ -523,9 +370,9 @@ class HarbourGame {
     this.markers = [];
     this.gifts = [];
     this.cake = null;
-    this.cameraYaw = -.37;
-    this.cameraPitch = .102;
-    this.cameraDistance = 6.9;
+    this.cameraYaw = places.travel[0][3];
+    this.cameraPitch = .13;
+    this.cameraDistance = 1.7;
     this.cameraDrag = null;
     this.paused = false;
     this.theme = GAME_CONFIG.startTimeOfDay in THEME_COLORS ? GAME_CONFIG.startTimeOfDay : 'sunset';
@@ -537,6 +384,7 @@ class HarbourGame {
     this.theme = this.state.theme;
     this.missionData = this.createMissionData();
     this.controls=prepareControls();
+    this.updates=new AppUpdates(this);
     this.boot().catch(error=>{
       console.error(error);
       this.loadingStatus.textContent='Could not load the harbour. Tap to retry.';
@@ -575,10 +423,10 @@ class HarbourGame {
 
   createMissionData() {
     return [
-      { key: 'ferry', title: 'Star Ferry Heist', description: 'Reach Tsim Sha Tsui by water or boat.', position: { x: 140, z: -97 } },
-      { key: 'cake', title: 'Central Cake Rescue', description: 'Grab the glowing cake topper at Central.', position: { x: -72, z: 142 } },
-      { key: 'rally', title: 'Avenue of Stars Bork Rally', description: 'Bork at five harbour lanterns.', position: { x: 0, z: -144 } },
-      { key: 'gifts', title: 'Harbour Gift Hunt', description: 'Collect the wrapped birthday gifts.', position: { x: 0, z: 0 } }
+      { key: 'ferry', title: 'Star Ferry Heist', description: 'Reach Tsim Sha Tsui by water or boat.', position: point(places.ferry) },
+      { key: 'cake', title: 'Central Cake Rescue', description: 'Grab the glowing cake topper at Central.', position: point(places.cake) },
+      { key: 'rally', title: 'Avenue of Stars Bork Rally', description: 'Bork at five harbour lanterns.', position: point(places.rally[0]) },
+      { key: 'gifts', title: 'Harbour Gift Hunt', description: 'Collect the wrapped birthday gifts.', position: point(places.gifts[0]) }
     ];
   }
 
@@ -605,7 +453,9 @@ class HarbourGame {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.fog = new THREE.FogExp2(0x86b9c4, 0.0015);
     this.setLoadProgress(28, 'Placing the two shores');
-    this.world = await loadHarbour(this.scene);
+    [this.world,[this.dog,this.shark]]=await Promise.all([loadHarbour(this.scene),loadCompanions()]);
+    const [x0,z0,x1,z1]=district.bounds;
+    this.bounds={xMin:x0+12,zMin:z0+12,xMax:x1-12,zMax:z1-12};
     this.effects=new Effects(this.scene);
     this.contact=contact(this.scene);
     this.hemi = new THREE.HemisphereLight(0xbde6ee, 0x938899, 1.4);
@@ -614,63 +464,61 @@ class HarbourGame {
     this.sun.position.set(-120, 180, 80);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(this.sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32,far:260});
+    Object.assign(this.sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12,far:260});
     this.sun.shadow.camera.updateProjectionMatrix();
     this.sun.shadow.bias=-.00018;
-    this.sun.shadow.normalBias=.05;
+    this.sun.shadow.normalBias=.012;
     this.scene.add(this.sun,this.sun.target);
 
     this.setLoadProgress(46, 'Waking up the birthday crew');
-    this.dog = createPomeranian();
-    this.shark = createBlahaj();
     this.player = new THREE.Group();
     this.player.add(this.dog, this.shark);
     this.player.position.copy(SPAWN);
-    this.player.scale.setScalar(.49);
-    this.player.rotation.y = Math.PI;
+    this.player.rotation.y = this.cameraYaw+.48;
     this.player.userData = { vertical: 0, verticalVelocity: 0, jumpCount: 0, actionCooldown: 0, promptCooldown: 0, mounted: null, morphModel: null, lastDirection: new THREE.Vector3(0, 0, -1) };
     this.scene.add(this.player);
     this.shark.visible = this.state.character === 'shark';
     this.dog.visible = !this.shark.visible;
 
     this.setLoadProgress(59, 'Charting Kappa patrol routes');
-    const kappaPositions = [
-      { x: -58, z: 144, role: 'land' }, { x: 220, z: 143, role: 'land' }, { x: -151, z: -145, role: 'land' },
-      { x: -150, z: 34, role: 'sea' }, { x: 180, z: -42, role: 'sea' }
-    ];
-    kappaPositions.forEach(({ x, z, role }) => {
+    places.patrols.forEach(([role,x,z]) => {
       const kappa = createKappa({ x, z }, role);
       this.kappas.push(kappa);
       this.scene.add(kappa);
     });
-    this.vehicles.push(createVehicle('taxi', { x: -103, z: 174 }));
-    this.vehicles.push(createVehicle('convertible', { x: -48, z: -174 }));
-    this.vehicles.push(createVehicle('scooter', { x: 248, z: 174 }));
-    this.vehicles.push(createVehicle('taxi', { x: 146, z: -174 }));
-    this.vehicles.push(createVehicle('boat', { x: -104, z: 118 }));
-    this.vehicles.push(createVehicle('police-boat', { x: 210, z: -78 }));
+    for(const [type,x,z] of places.rides){
+      const vehicle=createVehicle(type,{x,z});
+      vehicle.position.y=groundAt(x,z);
+      this.vehicles.push(vehicle);
+    }
     this.vehicles.forEach((vehicle) => this.scene.add(vehicle));
 
     this.setLoadProgress(72, 'Lighting mission markers');
     this.createMarkers();
     this.cake = batchActor(createCake());
+    this.cake.position.set(-452,0,-30);
     this.cake.visible = this.state.finale;
     this.scene.add(this.cake);
     const ferry = createFerry('Star Ferry');
-    ferry.position.set(-230, 0, -20);
+    ferry.scale.setScalar(1.62);
     this.scene.add(ferry);
     const ferry2 = createFerry('Star Ferry 2', 0xebe0c4);
-    ferry2.position.set(230, 0, 54);
-    ferry2.rotation.y = Math.PI;
+    ferry2.scale.setScalar(1.62);
     this.scene.add(ferry2);
     const junk = createJunkBoat();
-    junk.position.set(40, 0, -120);
     this.scene.add(junk);
     this.boats = [ferry, ferry2, junk].map(boat=>batchActor(boat));
+    this.routes=district.routes.map(path=>{
+      const route=new THREE.CurvePath();
+      for(let i=2;i<path.length;i+=2)route.add(new THREE.LineCurve(new THREE.Vector2(path[i-2],path[i-1]),new THREE.Vector2(path[i],path[i+1])));
+      route.getLength();
+      return route;
+    });
 
     this.setLoadProgress(84, 'Compiling local shaders');
     this.applyTheme(this.theme);
     this.bindUI();
+    bindChart(this,layout);
     this.bindCamera();
     this.updateCamera(1);
     this.updateWorld(0);
@@ -683,6 +531,7 @@ class HarbourGame {
       this.loading.classList.add('is-ready');
       this.hud.classList.remove('hidden');
       this.updateHud();
+      this.updates.check();
       this.animate();
     }, 380);
   }
@@ -691,8 +540,8 @@ class HarbourGame {
     const missionMarkers = [
       createMarker(this.missionData[0].position, 'Tsim Sha Tsui'),
       createMarker(this.missionData[1].position, 'Central'),
-      ...[-170, -85, 0, 85, 170].map((x, index) => createMarker({ x, z: -144 }, `BORK ${index + 1}`, 0x83e5d4, 0.85)),
-      createGift({ x: -270, z: 145 }, 0), createGift({ x: -10, z: -172 }, 1), createGift({ x: 280, z: 145 }, 2), createGift({ x: 20, z: 36 }, 3)
+      ...places.rally.map((p,index)=>createMarker(point(p),`BORK ${index+1}`,0x83e5d4,.85)),
+      ...places.gifts.map((p,i)=>createGift(point(p),i))
     ];
     missionMarkers.forEach((marker) => {
       this.markers.push(marker);
@@ -702,10 +551,7 @@ class HarbourGame {
     this.ferryMarker = this.markers[0];
     this.cakeMarker = this.markers[1];
     this.gifts = this.markers.slice(7);
-    this.giftBuoy = createGift({ x: -122, z: -32 }, 4);
-    this.scene.add(this.giftBuoy);
-    this.gifts.push(this.giftBuoy);
-    this.markers.push(this.giftBuoy);
+    this.giftBuoy = this.gifts.at(-1);
     this.gifts.forEach(gift=>batchActor(gift));
     this.rallyMarkers.forEach((marker, index) => { marker.visible = !this.state.missions[2] && index >= this.state.rallyProgress; });
     this.gifts.forEach((gift, index) => { gift.visible = !this.state.missions[3] && index >= this.state.giftProgress; });
@@ -740,11 +586,14 @@ class HarbourGame {
       this.toggleModal('pause-menu', false);
     });
     window.addEventListener('keydown', (event) => {
-      if (event.key.toLowerCase() === 'escape') this.toggleModal('pause-menu');
+      if (event.key.toLowerCase() === 'escape') {
+        const menu=document.querySelector('#update-modal:not(.hidden)') || document.querySelector('.modal-shell:not(.hidden)');
+        this.toggleModal(menu?.id||'pause-menu');
+      }
     });
     document.addEventListener('visibilitychange',()=>{
       if(document.hidden){this.input.reset();this.saveState();}
-      else {this.clock.getDelta(); this.onResize();}
+      else {this.clock.getDelta(); this.onResize(); this.updates.check();}
     });
     this.canvas.addEventListener('webglcontextlost',event=>event.preventDefault());
     this.canvas.addEventListener('webglcontextrestored',()=>location.reload());
@@ -766,7 +615,7 @@ class HarbourGame {
     const release = () => { this.cameraDrag = null; };
     this.canvas.addEventListener('pointerup', release);
     this.canvas.addEventListener('pointercancel', release);
-    this.canvas.addEventListener('wheel', (event) => { this.cameraDistance = clamp(this.cameraDistance + event.deltaY * 0.01, 4, 14); }, { passive: true });
+    this.canvas.addEventListener('wheel', (event) => { this.cameraDistance = clamp(this.cameraDistance + event.deltaY * .003, .88, 9); }, { passive: true });
   }
 
   toggleModal(id, force) {
@@ -775,11 +624,17 @@ class HarbourGame {
     const visible = force ?? element.classList.contains('hidden');
     element.classList.toggle('hidden', !visible);
     element.setAttribute('aria-hidden', String(!visible));
+    if (id === 'update-modal') {
+      for (const layer of document.querySelectorAll('#hud, .modal-shell:not(#update-modal)')) layer.inert = visible;
+      if (!visible && !document.querySelector('#pause-menu').classList.contains('hidden')) {
+        document.querySelector('#update-check-button').focus();
+      }
+    }
     this.paused=Boolean(document.querySelector('.modal-shell:not(.hidden)'));
     this.input.reset();
   }
 
-  resetPlayerAtPier() {
+  resetPlayerAtPier(stop=places.travel[0]) {
     const mounted = this.player.userData.mounted;
     if (mounted) mounted.userData.mounted = false;
     this.player.userData.mounted = null;
@@ -789,13 +644,13 @@ class HarbourGame {
     this.player.userData.actionCooldown = 0;
     this.player.userData.morphModel = null;
     this.player.userData.lastDirection.set(0, 0, -1);
-    this.player.position.copy(SPAWN);
-    this.cameraYaw=-.37;
-    this.cameraPitch=.102;
+    this.player.position.set(stop[1],groundAt(stop[1],stop[2]),stop[2]);
+    this.cameraYaw=stop[3];
+    this.cameraPitch=.13;
     this.velocity.setScalar(0);
     this.player.visible=true;
     this.updateCamera(1);
-    this.player.rotation.y = Math.PI;
+    this.player.rotation.y = this.cameraYaw+.48;
     this.dog.scale.setScalar(1);
     this.shark.scale.set(1, 1, 1);
     this.state.wanted = 0;
@@ -816,7 +671,7 @@ class HarbourGame {
     const palette = THEME_COLORS[theme];
     this.scene.background = new THREE.Color(palette.sky);
     this.scene.fog.color.setHex(palette.fog);
-    this.scene.fog.density = theme === 'night' ? .0018 : theme === 'sunset' ? .00205 : .00185;
+    this.scene.fog.density = theme === 'night' ? .00052 : theme === 'sunset' ? .00061 : .00048;
     this.sun.color.setHex(palette.sun);
     this.sun.intensity = palette.intensity;
     this.hemi.color.setHex(palette.hemi);
@@ -1012,7 +867,7 @@ class HarbourGame {
     if(currentResource<=.01) this.recovering=true;
     if(currentResource>=28) this.recovering=false;
     const sprinting = this.input.isDown('sprint') && moveAmount > 0.1 && !this.recovering;
-    let speed = isDog ? 8.5 : 12;
+    let speed = isDog ? 6.4 : 21;
     if (inSea && isDog) speed = 2.8;
     if (!inSea && !isDog) speed = 5.4;
     if (mounted) speed = mounted.userData.speed * (mounted.userData.isBoat ? 1.2 : 1);
@@ -1039,12 +894,14 @@ class HarbourGame {
     const mode=mounted ? (mounted.userData.isBoat?'boat':'car'):'foot';
     const dx=this.velocity.x*dt,dz=this.velocity.z*dt;
     const slices=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/.4));
+    const WORLD=this.bounds;
     for(let i=0;i<slices;i++) {
       const x=clamp(p.x+dx/slices,WORLD.xMin,WORLD.xMax), z=clamp(p.z+dz/slices,WORLD.zMin,WORLD.zMax);
       if(passable(x,p.z,data.vertical,mode)) p.x=x;
       if(passable(p.x,z,data.vertical,mode)) p.z=z;
     }
-    if (mounted) mounted.position.set(p.x,0,p.z);
+    const ground=groundAt(p.x,p.z);
+    if (mounted) mounted.position.set(p.x,ground,p.z);
     inSea = isWater(p.x,p.z);
     if(this.input.consume('jump') && !mounted) this.jump();
     if(inSea && moveAmount>.3 && this.time>this.wakeAt) {
@@ -1058,11 +915,11 @@ class HarbourGame {
       this.player.userData.verticalVelocity = 0;
       this.player.userData.jumpCount = 0;
     }
-    this.player.position.y = data.vertical+(inSea && !mounted ? (isDog?-.98:-.72)+Math.sin(this.time*3)*.04 : -.058);
-    this.contact.position.set(p.x,.064,p.z);
+    this.player.position.y = data.vertical+(inSea && !mounted ? (isDog?-.573:-.474)+Math.sin(this.time*3)*.012 : ground+.003);
+    this.contact.position.set(p.x,ground+.009,p.z);
     this.contact.visible=!inSea;
     this.contact.material.opacity=Math.max(.08,1-data.vertical*.34);
-    this.contact.scale.setScalar(mounted ? 1.68 : .87);
+    this.contact.scale.setScalar(mounted ? 1.68 : isDog?.258:.395);
     this.player.userData.actionCooldown = Math.max(0, this.player.userData.actionCooldown - dt);
     if (this.input.consume('action')) this.performAction();
     if (this.input.consume('switch')) this.switchCharacter();
@@ -1077,32 +934,28 @@ class HarbourGame {
         this.player.userData.morphModel = null;
       }
     }
-    activeModel.position.y = !inSea && !isDog ? -.31+Math.abs(Math.sin(this.time*7))*.38*moveAmount : 0;
-    activeModel.rotation.z = damp(activeModel.rotation.z, moveAmount > 0.1 ? Math.sin(this.time * 10) * (isDog ? 0.04 : 0.06) : 0, 7, dt);
-    if (isDog) {
-      this.dog.scale.setScalar(modelScale);
-      this.dog.userData.legs.forEach((leg, index) => { leg.rotation.x = Math.sin(this.time * 11 + index * Math.PI) * moveAmount * 0.55; });
-      this.dog.userData.tail.rotation.z = Math.sin(this.time * 5) * 0.24;
-    } else {
-      this.shark.userData.tail.rotation.y = Math.sin(this.time * 6) * 0.25;
-      this.shark.scale.set(modelScale, modelScale * (1 + Math.sin(this.time * 4.5) * 0.025), modelScale);
-    }
+    activeModel.scale.setScalar(modelScale);
+    if(!mounted)animateCompanion(activeModel,isDog,inSea,moveAmount,dt,this.time,data.vertical>.08,data.actionCooldown);
   }
 
   updateWorld(dt) {
     this.boats?.forEach((boat, index) => {
       if (boat.userData.route === 'ferry') {
-        const phase=this.time*.047+index*3.8;
-        boat.position.x=(index ? 134 : -68)+Math.cos(phase)*48;
-        boat.position.z=Math.sin(phase)*79;
-        boat.rotation.y=Math.atan2(-79*Math.cos(phase),-48*Math.sin(phase));
+        const route=this.routes[index];
+        const phase=(this.time*8.4/route.getLength()+(index?.51:.067))%2;
+        const t=phase<1?phase:2-phase;
+        const p=route.getPoint(t),a=route.getPoint(Math.max(0,t-.019)),b=route.getPoint(Math.min(1,t+.019));
+        boat.position.x=p.x;boat.position.z=p.y;
+        boat.rotation.y=Math.atan2(a.y-b.y,b.x-a.x);
       } else {
-        boat.position.x=-67+Math.sin(this.time*.037)*158;
-        boat.position.z=54+Math.cos(this.time*.037)*24;
-        boat.rotation.y=Math.atan2(24*Math.sin(this.time*.037),158*Math.cos(this.time*.037));
+        const phase=this.time*.017-1.12;
+        boat.position.x=-454+Math.sin(phase)*318;
+        boat.position.z=97+Math.cos(phase)*139;
+        boat.rotation.y=Math.atan2(139*Math.sin(phase),318*Math.cos(phase));
       }
-      boat.position.y = -.92+Math.sin(this.time * 1.4 + index) * 0.083;
+      boat.position.y = -1.1+Math.sin(this.time * 1.4 + index) * 0.083;
     });
+    for(const vehicle of this.vehicles)vehicle.visible=flatDistance(vehicle.position,this.player.position)<265;
     this.markers.forEach((marker) => {
       if (!marker.visible) return;
       const close=flatDistance(this.player.position,marker.position)<82;
@@ -1147,7 +1000,7 @@ class HarbourGame {
       if(passable(p.x+direction.x*dt,p.z,0,mode)) p.x+=direction.x*dt;
       if(passable(p.x,p.z+direction.z*dt,0,mode)) p.z+=direction.z*dt;
       kappa.rotation.y=Math.atan2(-direction.x,-direction.z);
-      if(data.role==='sea') p.y=-.26+Math.sin(this.time*2)*.05;
+      p.y=data.role==='sea'?-.26+Math.sin(this.time*2)*.05:groundAt(p.x,p.z);
       data.beacon.material.color.setHex(Math.sin(this.time * 8) > 0 ? (data.role === 'sea' ? 0x4bc9ed : 0xf05f5d) : 0xf4d36c);
     });
   }
@@ -1158,10 +1011,11 @@ class HarbourGame {
     this.cameraPitch = clamp(this.cameraPitch - look.y,-.035,.88);
     const riding=this.player.userData.mounted;
     const target=this.lookTarget.copy(this.player.position);
-    target.y=Math.max(1.15,target.y+1.78)+(riding?.userData.isBoat ? .75 : 0);
-    const distance=this.cameraDistance+(riding?3.1:0);
+    target.y=riding?target.y+(riding.userData.isBoat?1.74:1.2):Math.max(-.20,target.y+(this.dog.visible?.32:.23));
+    const distance=riding?7.7:this.cameraDistance+(this.shark.visible?.27:0);
     const horizontal = Math.cos(this.cameraPitch) * distance;
-    const desired = this.desired.set(Math.sin(this.cameraYaw)*horizontal,Math.sin(this.cameraPitch)*distance+.3,Math.cos(this.cameraYaw)*horizontal).add(target);
+    const desired = this.desired.set(Math.sin(this.cameraYaw)*horizontal,Math.sin(this.cameraPitch)*distance+(riding?.64:.135),Math.cos(this.cameraYaw)*horizontal).add(target);
+    desired.y=Math.max(desired.y,.24);
     const clipped=stopCamera(target,desired);
     this.camera.position.lerp(desired,clipped?1:1-Math.exp(-13*dt));
     stopCamera(target,this.camera.position);
@@ -1207,10 +1061,10 @@ class HarbourGame {
 
   updateSun() {
     const p=this.player.position;
-    this.sun.target.position.set(Math.round(p.x*4)/4,0,Math.round(p.z*4)/4);
+    this.sun.target.position.set(Math.round(p.x*4)/4,p.y,Math.round(p.z*4)/4);
     this.sun.position.copy(this.sun.target.position);
     this.sun.position.x+=47;
-    this.sun.position.y=this.theme==='sunset'?58:110;
+    this.sun.position.y+=this.theme==='sunset'?58:110;
     this.sun.position.z-=74;
     this.renderer.shadowMap.needsUpdate=true;
     this.nextShadow=this.time+(this.graphicsHigh ? 0 : .08);

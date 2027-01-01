@@ -10,73 +10,71 @@ import layout from '../assets/models/layout.json';
 import { atmosphere } from './weather.js';
 
 export {layout};
-const inside = (b,x,z,r) => x>b[0]-r && x<b[2]+r && z>b[1]-r && z<b[3]+r;
-export function isWater(x,z,margin=0) {
-  if (Math.abs(z) >= layout.shore-margin) return false;
-  for (const pier of layout.piers) if (inside(pier,x,z,margin)) return false;
-  return true;
-}
-
-const solids = [...layout.blocks];
-for (const [name,w,d,h] of [['Seat',2.55,.62,.89],['Lantern',.26,.26,5.7],['Palm',.4,.4,6]]) {
-  for (const [x,z] of layout.props[name]) solids.push([x-w/2,z-d/2,x+w/2,z+d/2,h]);
-}
-for (const [x,z,x2,z2] of layout.piers) {
-  for (let i=0; i<4; i++) {
-    const v = Math.sign(z)* (103+7*i);
-    for (const u of [x+5,x2-5]) solids.push([u-.2,v-.2,u+.2,v+.2,5.7]);
-  }
-}
-const cells = new Map();
-const cellKey = (x,z) => Math.floor(x/24)*100+Math.floor(z/24);
-for (const b of solids) {
-  for (let x=b[0]-3; x<b[2]+27; x+=24) {
-    for (let z=b[1]-3; z<b[3]+27; z+=24) {
-      const key = cellKey(x,z);
-      if (!cells.has(key)) cells.set(key,[]);
-      cells.get(key).push(b);
-    }
-  }
-}
-
-export function passable(x,z,height=0,mode='foot') {
-  if (mode==='boat') return isWater(x,z,1.65);
-  const driving = mode==='car';
-  if (driving && isWater(x,z,-1.25)) return false;
-  const row = cells.get(cellKey(x,z));
-  if (row) for (const b of row) {
-    if (height < b[4] && inside(b,x,z,driving ? 1.22 : .43)) return false;
-  }
-  return true;
-}
-
-export function stopCamera(target,desired) {
-  const x=desired.x-target.x, y=desired.y-target.y, z=desired.z-target.z;
-  const steps=Math.ceil(Math.hypot(x,y,z)*2.5);
-  for (let i=1; i<=steps; i++) {
-    const t=i/steps;
-    const a=target.x+x*t, b=target.z+z*t, h=target.y+y*t;
-    const row=cells.get(cellKey(a,b));
-    if (row && row.some(box=>box[4]>h && box[4]>4 && inside(box,a,b,.15))) {
-      desired.lerp(target,1-Math.max(.11,(i-1)/steps));
-      return true;
-    }
-  }
-  return false;
-}
+import {indexMap,groundAt,streetSurface} from './districts.js';
+export {isWater,stopCamera,passable,groundAt,district} from './districts.js';
 
 export async function loadHarbour(scene) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [island,kowloon,kit,noise] = await Promise.all([
     loader.loadAsync(islandUrl),loader.loadAsync(kowloonUrl),loader.loadAsync(kitUrl),
-    new THREE.TextureLoader().loadAsync(noiseUrl)
+    new THREE.TextureLoader().loadAsync(noiseUrl),indexMap()
   ]);
-  const weather = atmosphere(scene, noise, layout.shore);
+  const weather = atmosphere(scene, noise);
+  const chunks=[];
   const mats = new Map();
+  const facadeLight={value:new THREE.Color()}, clock={value:0}, ledPower={value:1};
   function material(original) {
     const key = original.name.replace('Harbour_', '');
     if (!mats.has(key)) {
       if (original.map) original.map.anisotropy = 4;
+      if (key==='glass') {
+        original.emissive.set(0xffffff);
+        original.emissiveMap.anisotropy=4;
+        original.onBeforeCompile=s=>{
+          s.uniforms.facadeLight=facadeLight;
+          s.fragmentShader='uniform vec3 facadeLight;\n'+s.fragmentShader
+            .replace('#include <roughnessmap_fragment>', `
+              float pane=smoothstep(.016,.085,sampledDiffuseColor.b-sampledDiffuseColor.r);
+              float roughnessFactor=mix(.82,.24,pane);
+            `)
+            .replace('#include <emissivemap_fragment>', `
+              #include <emissivemap_fragment>
+              vec3 viewDir=normalize(vViewPosition);
+              float grazing=1.-abs(dot(viewDir,normal));
+              float above=clamp(-dot(viewDir,viewMatrix[1].xyz)*2.,0.,1.);
+              totalEmissiveRadiance+=facadeLight*pane*(.035+.16*above+.29*grazing*grazing);
+            `);
+        };
+      }
+      if (key==='media') {
+        // All displays use the same local atlas. The last tile is the open ICC light mesh.
+        const screen=new THREE.MeshBasicMaterial({name:original.name,map:original.map,
+          polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+        screen.onBeforeCompile=s=>{
+          s.uniforms.ledTime=clock;
+          s.uniforms.ledPower=ledPower;
+          s.fragmentShader='uniform float ledTime,ledPower;\n'+s.fragmentShader.replace('#include <map_fragment>', `
+            vec2 tile=floor(vMapUv*vec2(2.,4.));
+            vec2 p=(fract(vMapUv*vec2(2.,4.))*vec2(768.,384.)-16.)/vec2(736.,352.);
+            float t=ledTime*.18+dot(tile,vec2(.38,.67));
+            vec3 ink=texture2D(map,vMapUv).rgb;
+            float stripe=abs(fract(p.x*.6+p.y*.16-t)-.5);
+            float sweep=1.-smoothstep(.01,.13,stripe);
+            float closeUp=1.-smoothstep(.002,.012,fwidth(p.y));
+            float lines=1.-closeUp*.25*step(.74,fract(p.y*148.));
+            if(tile.x==1. && tile.y==3.) {
+              // Leave the tower windows and structural ribs visible behind the ribbons.
+              float wave=p.y+.13*sin(6.28*(p.x*.5+t))-.48-.30*sin(t*3.);
+              float band=1.-smoothstep(.01,.24,abs(wave));
+              if(ledPower<1. || band<.05 || fract(p.y*88.)>.53) discard;
+              ink=mix(vec3(.02,.66,1.),vec3(1.,.045,.28),smoothstep(-.09,.09,wave))*band;
+            }
+            diffuseColor.rgb=ink*ledPower*lines*(1.+.65*sweep)+.04*sweep;
+          `);
+        };
+        mats.set(key,screen);
+        return screen;
+      }
       if (key==='glow') {
         original.emissive.set(0xffffff);
         original.onBeforeCompile = s=>{
@@ -94,6 +92,23 @@ export async function loadHarbour(scene) {
     bank.scene.traverse(child => {
       if (!child.isMesh) return;
       const m=material(child.material);
+      const name=child.name;
+      if(/^GEO-(High|Low)_/.test(name)){
+        const geo=child.geometry.applyMatrix4(child.matrixWorld);
+        geo.computeBoundingBox();
+        const mesh=new THREE.Mesh(geo,m);
+        mesh.matrixAutoUpdate=false;
+        scene.add(mesh);
+        chunks.push({mesh,box:geo.boundingBox,tall:name.startsWith('GEO-High')});
+        return;
+      }
+      // Static scenery is opaque. glTF may store vertex colours as RGB or RGBA.
+      const geo=child.geometry,attr=geo.attributes.color;
+      const count=geo.attributes.position.count;
+      const rgb=new THREE.Uint8BufferAttribute(new Uint8Array(count*3),3,true);
+      if(attr)for(let i=0;i<count;i++)rgb.setXYZ(i,attr.getX(i),attr.getY(i),attr.getZ(i));
+      else rgb.array.fill(255);
+      geo.setAttribute('color',rgb);
       if (!batches.has(m)) batches.set(m,[]);
       batches.get(m).push(child.geometry.applyMatrix4(child.matrixWorld));
     });
@@ -105,12 +120,13 @@ export async function loadHarbour(scene) {
       scene.add(mesh);
     }
   }
+  const updateStreets=streetSurface(mats.get('stone'));
   const props=[];
   for (const obj of kit.scene.children) {
     const name=obj.name.slice(4);
-    const list=layout.props[name];
+    const list=layout.props[name]||[];
     const matrix = new THREE.Matrix4();
-    const transforms=list.map(([x,z,a,s])=>matrix.makeRotationY(a).scale(new THREE.Vector3(s,s,s)).setPosition(x,0,z).clone());
+    const transforms=list.map(([x,z,a,s])=>matrix.makeRotationY(a).scale(new THREE.Vector3(s,s,s)).setPosition(x,groundAt(x,z),z).clone());
     obj.traverse(src=>{
       if (!src.isMesh) return;
       const m=material(src.material);
@@ -132,22 +148,35 @@ export async function loadHarbour(scene) {
     setTheme(theme,palette) {
       weather.setTheme(theme,palette);
       const night=theme==='night', golden=theme==='sunset';
-      mats.get('glass').emissiveIntensity=night ? 3.65 : golden ? .95 : .04;
+      facadeLight.value.setHex(palette.fog);
+      ledPower.value=night ? 2.8 : golden ? 1.6 : .88;
+      mats.get('glass').emissiveIntensity=night ? 2.1 : golden ? .52 : .012;
       mats.get('glow').emissiveIntensity=night ? 2.7 : golden ? 1.3 : .38;
       mats.get('signs').emissiveIntensity=night ? 2.2 : .38;
     },
     update(player,camera,time,high) {
       weather.update(camera,time);
+      clock.value=time;
       const {x,z}=player;
       if (Math.abs(x-lastX)+Math.abs(z-lastZ)<5 && high===lastDetail) return;
       lastX=x; lastZ=z; lastDetail=high;
+      updateStreets(x,z);
+      for(const {mesh,box,tall} of chunks){
+        const dx=Math.max(0,box.min.x-x,x-box.max.x),dz=Math.max(0,box.min.z-z,z-box.max.z);
+        const reach=(tall?3150:1240)*(high?1.23:1);
+        mesh.visible=dx*dx+dz*dz<reach*reach;
+        mesh.castShadow=dx*dx+dz*dz<3600;
+      }
       for (const {mesh,list,transforms,name} of props) {
-        const radius=(name==='Palm' ? 195 : name==='Garden' ? 60 : 112)*(high?1.55:1);
+        const radius=(name==='Palm'?145:name==='Garden'?55:name==='Buoy'?650:92)*(high?1.4:1);
         let n=0;
         for (let i=0;i<list.length;i++) {
           if ((list[i][0]-x)**2+(list[i][1]-z)**2 < radius*radius) mesh.setMatrixAt(n++,transforms[i]);
         }
         mesh.count=n;
+        mesh.visible=n>0;
+        mesh.instanceMatrix.clearUpdateRanges();
+        if(n)mesh.instanceMatrix.addUpdateRange(0,n*16);
         mesh.instanceMatrix.needsUpdate=true;
       }
     }

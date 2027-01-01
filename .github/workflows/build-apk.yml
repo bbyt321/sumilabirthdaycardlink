@@ -1,39 +1,81 @@
-name: Build Android APK
+name: Verify Android APK and publish downloads
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: harbour-publish
+  cancel-in-progress: false
+
 jobs:
-  build-apk:
+  verify:
     runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          node-version: 20
-          cache: npm
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+          node-version: 24
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Install dependencies
-        run: npm install
-      - name: Add Android platform when needed
-        run: npx cap add android || true
-      - name: Build web bundle and sync Capacitor
-        run: npm run build && npx cap sync android
-      - name: Assemble debug APK
-        working-directory: android
-        run: ./gradlew assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'build-tools;35.0.0' 'platforms;android-35'
+      - run: node --test tests/updates.test.js
+      - run: node scripts/package-apk.js --verify
+      - uses: pnpm/action-setup@v4
         with:
-          name: victoria-harbour-chaos-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          version: 11.25.0
+      - run: pnpm install --frozen-lockfile
+      - name: Compile Android to check the source build
+        run: pnpm run android:build
+      - name: Upload the verified APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: victoria-harbour-chaos
+          path: docs/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Publish once per version and reject a changed APK under the same tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version docs/update.json)
+          apk="Victoria-Harbour-Chaos-$version.apk"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            gh release download "v$version" --pattern "$apk" --dir "$RUNNER_TEMP"
+            cmp "docs/$apk" "$RUNNER_TEMP/$apk"
+          else
+            gh release create "v$version" "docs/$apk" --target "$GITHUB_SHA" --title "Victoria Harbour Chaos $version" --generate-notes
+          fi
+
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/configure-pages@v5
+      - id: publish
+        uses: actions/deploy-pages@v4

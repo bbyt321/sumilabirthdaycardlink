@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const common = `
   uniform sampler2D noiseMap;
   uniform vec3 sky, horizon, sun, water, lightDir;
-  uniform float time, night, shore;
+  uniform float time, night;
   varying vec3 world;
 `;
 const finish = `
@@ -11,12 +11,12 @@ const finish = `
   #include <colorspace_fragment>
 }`;
 
-export function atmosphere(scene,noise,shore) {
+export function atmosphere(scene,noise) {
   noise.wrapS=noise.wrapT=THREE.RepeatWrapping;
-  const uniforms={ noiseMap:{value:noise}, time:{value:0}, shore:{value:shore}, night:{value:0},
+  const uniforms={ noiseMap:{value:noise}, time:{value:0}, night:{value:0},
     sky:{value:new THREE.Color()}, horizon:{value:new THREE.Color()}, water:{value:new THREE.Color()},
     sun:{value:new THREE.Color()}, lightDir:{value:new THREE.Vector3()} };
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(1150,32,18),new THREE.ShaderMaterial({
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(5400,32,18),new THREE.ShaderMaterial({
     uniforms, side:THREE.BackSide, depthWrite:false,
     vertexShader:`varying vec3 world;
     void main(){ world=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
@@ -35,14 +35,18 @@ export function atmosphere(scene,noise,shore) {
     `+finish
   }));
   sky.renderOrder=10;
-  const geo=new THREE.PlaneGeometry(2300,shore*2+1,180,62);
+  // Concentrate water vertices near the camera to preserve depth at paw and fin height.
+  const geo=new THREE.PlaneGeometry(2,2,92,92);
   geo.rotateX(-Math.PI/2);
+  const pos=geo.attributes.position;
+  const expand=t=>t*(5+5600*t**4);
+  for(let i=0;i<pos.count;i++)pos.setXYZ(i,expand(pos.getX(i)),0,expand(pos.getZ(i)));
+  geo.computeBoundingSphere();
   const sea=new THREE.Mesh(geo,new THREE.ShaderMaterial({uniforms,
     vertexShader:common+`
     void main(){
-      world=position;
-      world.y=-.36+sin(world.x*.15+world.z*.21+time*1.2)*.066+sin(world.z*.43-time)*.045;
-      gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      world=(modelMatrix*vec4(position,1.)).xyz;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
     }`,
     fragmentShader:common+`
     void main(){
@@ -55,17 +59,15 @@ export function atmosphere(scene,noise,shore) {
       float f=pow(1.-clamp(dot(n,view),0.,1.),3.);
       float spec=clamp(dot(r,lightDir),0.,1.);
       vec3 reflected=mix(horizon,sky,clamp(r.y*2.,0.,1.));
-      float u=floor((p.x+r.x*(220.-sign(r.z)*p.y)/max(.2,abs(r.z)))/8.);
+      float u=floor((p.x+r.x*650./max(.2,abs(r.z))+ripple.y*166.+ripple.x*72.)/18.);
       float h=fract(sin(mod(u,60.)*12.62)*726.1);
       float tower=1.-smoothstep(.02,.18,abs(r.y)-h*.14);
       reflected=mix(reflected,water*.65+sky*.17,tower*.68);
       float shimmer=smoothstep(.59,.92,h+abs(ripple.x))*clamp(.2+2.3*ripple.y,.05,1.);
-      reflected+=mix(vec3(.05,.52,.82),vec3(1.,.54,.22),step(.8,h))*night*tower*shimmer*.69;
+      reflected+=mix(vec3(.05,.52,.82),vec3(1.,.54,.22),step(.8,h))*night*tower*shimmer*.42;
       vec3 color=mix(water,reflected,.26+.65*f);
       color+=sun*(pow(spec,19.)*.30+pow(spec,350.)*2.7);
-      float foam=smoothstep(shore-1.5,shore,abs(p.y)+ripple.x*1.4);
-      color+=vec3(.35,.52,.48)*foam*(.42+ripple.y);
-      color=mix(color,horizon,smoothstep(320.,1000.,length(cameraPosition-world)));
+      color=mix(color,horizon,smoothstep(950.,3900.,length(cameraPosition-world)));
       gl_FragColor=vec4(color,1.);
     `+finish
   }));
@@ -83,6 +85,7 @@ export function atmosphere(scene,noise,shore) {
     update(camera,time) {
       uniforms.time.value=time;
       sky.position.copy(camera.position);
+      sea.position.set(camera.position.x,-.36,camera.position.z);
     }
   };
 }

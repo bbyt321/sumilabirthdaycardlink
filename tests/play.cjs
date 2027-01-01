@@ -7,8 +7,9 @@ const assert=require('node:assert/strict');
 const {extname}=require('node:path');
 const apk=process.argv.find(s=>s.endsWith('.apk'));
 const source=process.argv.includes('--source');
+const updates=process.argv.includes('--updates');
 const out='blender_renders';
-const types={'.glb':'model/gltf-binary','.js':'application/javascript','.html':'text/html','.css':'text/css','.webp':'image/webp'};
+const types={'.glb':'model/gltf-binary','.js':'application/javascript','.html':'text/html','.css':'text/css','.webp':'image/webp','.json':'application/json'};
 
 async function run(){
   mkdirSync(out,{recursive:true});
@@ -21,9 +22,9 @@ async function run(){
   } else {
     server=createServer((req,res)=>{
       const file=req.url==='/'?'index.html':req.url.slice(1);
-      if(!/^(index\.html|assets\/[\w.-]+)$/.test(file)) return res.writeHead(404).end();
+      if(!/^(index\.html|hk-map\.json|harbour-chart\.webp|assets\/[\w.-]+)$/.test(file)) return res.writeHead(404).end();
       try{
-        const data=apk ? execFileSync('unzip',['-p',apk,'assets/public/'+file],{maxBuffer:4*1024*1024}):readFileSync('dist/'+file);
+        const data=apk ? execFileSync('unzip',['-p',apk,'assets/public/'+file],{maxBuffer:32*1024*1024}):readFileSync('dist/'+file);
         res.writeHead(200,{'Content-Type':types[extname(file)]}).end(data);
       } catch {res.writeHead(404).end();}
     });
@@ -39,9 +40,55 @@ async function run(){
       page.setDefaultTimeout(90000);
       page.on('pageerror',e=>{console.error(e);errors.push(e.message);});
       page.on('console',msg=>{if(msg.type()==='error'){console.error(msg.text());errors.push(msg.text());}});
-      page.on('request',req=>{if(/^https?:/.test(req.url())&&!req.url().startsWith(origin)) errors.push(req.url());});
+      const {pages,releasesApi}=await import('../docs/releases.js');
+      page.on('request',req=>{if(/^https?:/.test(req.url())&&!req.url().startsWith(origin)&&
+        !(updates&&[pages+'update.json',releasesApi].includes(req.url()))) errors.push(req.url());});
+      if(updates){
+        await page.addInitScript(()=>{window.androidBridge={};});
+        const current=require('../package.json').version;
+        const next=`${Number(current.split('.')[0])+1}.0.0`;
+        const name=`Victoria-Harbour-Chaos-${next}.apk`;
+        const url=`https://github.com/bbyt321/sumilabirthdaycardlink/releases/download/v${next}/${name}`;
+        let mode='new',requests=0;
+        await page.route(pages+'update.json',route=>{
+          requests++;
+          if(mode==='offline')return route.abort('internetdisconnected');
+          return route.fulfill({json:{version:current,size:12345678},headers:{'Access-Control-Allow-Origin':'*'}});
+        });
+        await page.route(releasesApi,route=>{
+          requests++;
+          if(mode==='offline')return route.abort('internetdisconnected');
+          return route.fulfill({json:mode==='new'?{tag_name:`v${next}`,assets:[{name,state:'uploaded',size:20123456,browser_download_url:url}]}:{},headers:{'Access-Control-Allow-Origin':'*'}});
+        });
+        await page.goto(origin);
+        await page.waitForSelector('#update-modal:not(.hidden)');
+        assert.equal(await page.getAttribute('#update-download','href'),url);
+        assert.equal(await page.textContent('#update-current'),`Installed version ${current}`);
+        assert.equal(await page.textContent('#update-size'),'20.1 MB');
+        await page.screenshot({path:`${out}/update.png`});
+        await page.tap('[data-close="update-modal"]');
+        await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+        await page.tap('#pause-button');
+        assert.equal(requests,2);
+        await page.tap('#update-check-button');
+        await page.waitForSelector('#update-modal:not(.hidden)');
+        await page.tap('[data-close="update-modal"]');
+        assert(await page.isVisible('#pause-menu'));
+        mode='current';
+        await page.tap('#update-check-button');
+        await page.waitForFunction(()=>document.querySelector('#update-status').textContent==='Up to date');
+        mode='offline';
+        await page.tap('#update-check-button');
+        await page.waitForFunction(()=>document.querySelector('#update-status').textContent.includes('retry'));
+        await page.tap('[data-close="pause-menu"]');
+        assert.equal(requests,8);
+        assert.deepEqual(errors.filter(e=>!e.includes('ERR_INTERNET_DISCONNECTED')),[]);
+        console.log('Android-mode update prompt, URL, Later, cooldown, manual check, current version and offline retry passed');
+        return page;
+      }
       await page.goto(origin);
-      await page.waitForSelector('.is-ready');
+      await page.waitForFunction(()=>document.querySelector('.is-ready')||document.querySelector('#loading-status').textContent.includes('Could not load'));
+      assert.deepEqual(errors,[]);
       await page.waitForFunction(()=>getComputedStyle(document.querySelector('.is-ready')).opacity==='0');
       return page;
     }
@@ -61,9 +108,39 @@ async function run(){
       assert(result.colors>80,'blank game canvas');
       if(source)assert(result.calls<100,'draw-call budget');
     }
+    async function confirmCharacter(page){
+      const check=await page.evaluate(()=>{
+        const g=window.harbour,r=g.renderer,canvas=document.createElement('canvas');
+        canvas.width=240;canvas.height=144;
+        const ctx=canvas.getContext('2d');
+        const pixels=()=>{
+          r.render(g.scene,g.camera);
+          ctx.drawImage(r.domElement,0,0,240,144);
+          return ctx.getImageData(32,20,176,117).data;
+        };
+        const shown=pixels();g.player.visible=false;
+        const hidden=pixels();g.player.visible=true;
+        r.render(g.scene,g.camera);
+        let count=0;
+        for(let i=0;i<shown.length;i+=4)if(Math.abs(shown[i]-hidden[i])+Math.abs(shown[i+1]-hidden[i+1])+Math.abs(shown[i+2]-hidden[i+2])>24)count++;
+        return {model:g.state.character,visiblePixels:count,distance:g.camera.position.distanceTo(g.player.position)};
+      });
+      console.log('Character visibility',check);
+      assert(check.visiblePixels>120&&check.distance>.6,'companion obscured or camera clipped');
+    }
     const page=await start(true);
+    if(updates)return;
     await snapshot(page,source?'development':'harbour');
-    if(process.argv.includes('--quick'))return;
+    if(source)await confirmCharacter(page);
+    if(process.argv.includes('--quick')){assert.deepEqual(errors,[]);return;}
+    await page.tap('#minimap');
+    await page.waitForSelector('#travel-menu:not(.hidden)');
+    assert.equal(await page.locator('.stations button').count(),6);
+    await page.screenshot({path:`${out}/travel.png`});
+    await page.getByRole('button',{name:'Tsim Sha Tsui',exact:true}).tap();
+    await page.waitForSelector('#travel-menu.hidden',{state:'hidden'});
+    await page.tap('#minimap');
+    await page.getByRole('button',{name:'Central',exact:true}).tap();
     const stick=await page.locator('#stick-zone').boundingBox();
     const before=await page.locator('#objective-distance').textContent();
     await page.mouse.move(stick.x+stick.width*.5,stick.y+stick.height*.1);
@@ -81,7 +158,7 @@ async function run(){
     if(source){
       await page.evaluate(()=>{
         const g=window.harbour;
-        g.player.position.set(-70,0,44);g.cameraYaw=2.79;g.cameraPitch=.08;g.updateCamera(1);
+        g.player.position.set(-420,-.47,-85);g.cameraYaw=2.51;g.cameraPitch=.065;g.player.rotation.y=1.15;g.updateCamera(1);
       });
     }
     await snapshot(page,'night');
@@ -89,9 +166,17 @@ async function run(){
     if(source){
       await page.evaluate(()=>{
         const g=window.harbour;
-        g.player.position.set(-134,0,139);g.cameraYaw=-1.92;g.cameraPitch=.025;g.updateCamera(1);
+        g.player.position.set(-676,-.47,130);g.cameraYaw=2.48;g.cameraPitch=.09;g.player.rotation.y=1.46;
+        g.cameraDistance=1.18;g.updateCamera(1);
+      });
+      await snapshot(page,'swimming');
+      await confirmCharacter(page);
+      await page.evaluate(()=>{
+        const g=window.harbour;g.player.position.set(-56,0,-359.1);g.cameraYaw=2.71;g.cameraPitch=.14;
+        g.player.rotation.y=1.78;g.cameraDistance=1.3;g.updateCamera(1);
       });
       await snapshot(page,'promenade');
+      await confirmCharacter(page);
     }
     await page.setViewportSize({width:1030,height:460});
     assert.equal(await page.locator('.action-primary').isVisible(),true);
@@ -100,22 +185,30 @@ async function run(){
     if(source){
       const checks=await page.evaluate(async()=>{
         const g=window.harbour;
-        const {passable,isWater}=await import('/src/harbour.js');
+        const {passable,isWater,layout,district,groundAt}=await import('/src/harbour.js');
         const checks={};
         const p=g.player.position;
-        checks.piers=!isWater(-118,110)&&isWater(-104,110)&&!isWater(140,-100);
-        checks.buildings=!passable(-150,264)&&!passable(-33,-155)&&passable(-108,143);
-        checks.vehicles=!passable(0,0,0,'car')&&!passable(-118,110,0,'boat')&&passable(-104,110,0,'boat');
+        const stops=layout.points;
+        checks.geometry=district.blocks.length>20000&&district.roads.length>30000&&groundAt(0,0)===0;
+        checks.piers=!isWater(-907,326)&&isWater(-872,356)&&!isWater(-48,-398);
+        checks.buildings=!passable(-1105,521)&&!passable(-48,-398)&&passable(...stops.spawn);
+        checks.vehicles=!passable(0,0,0,'car')&&!passable(-907,326,0,'boat')&&passable(0,0,0,'boat');
+        checks.rides=stops.rides.every(([type,x,z])=>passable(x,z,0,type.endsWith('boat')?'boat':'car'));
+        checks.stations=stops.travel.every(([,x,z])=>passable(x,z)&&!isWater(x,z));
+        checks.markers=[stops.cake,...stops.rally,...stops.gifts.slice(0,-1)].every(([x,z])=>passable(x,z)&&!isWater(x,z))&&isWater(...stops.ferry);
+        checks.ferryRoutes=g.routes.every(route=>route.getLength()>900&&route.getPoints(150).every(pt=>isWater(pt.x,pt.y)));
+        checks.rigs=g.dog.userData.bones.FrontLPaw.isBone&&g.shark.userData.bones.Fluke.isBone;
+        g.resetPlayerAtPier();
         p.copy(g.vehicles[0].position);g.tryRide();
         checks.taxi=g.player.userData.mounted===g.vehicles[0]&&!g.player.visible;
         g.cameraYaw=0;g.input.keys.add('w');
         for(let i=0;i<185;i++)g.updatePlayer(1/30);
-        checks.waterBarrier=!isWater(p.x,p.z)&&p.z<133;
+        checks.waterBarrier=!isWater(p.x,p.z)&&p.z<stops.rides[0][2];
         g.input.reset();g.tryRide();
         checks.exit=g.player.visible&&!g.player.userData.mounted;
-        p.set(-109,0,118);g.tryRide();
+        p.copy(g.vehicles[4].position);g.tryRide();
         checks.boat=g.player.userData.mounted?.userData.isBoat===true;
-        p.set(140,0,-87);g.checkMissionTriggers();g.tryRide();
+        p.copy(g.ferryMarker.position);g.checkMissionTriggers();g.tryRide();
         checks.ferry=g.state.missions[0];
         g.player.userData.actionCooldown=0;g.switchCharacter();
         p.copy(g.cakeMarker.position);g.checkMissionTriggers();

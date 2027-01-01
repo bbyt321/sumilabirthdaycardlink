@@ -1,5 +1,16 @@
 apply plugin: 'com.android.application'
 
+def appMetadata = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
+def appVersionName = appMetadata.version
+if (!(appVersionName ==~ /[1-9]\d{0,3}\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})/)) {
+    throw new GradleException("App version must use major.minor.patch, got ${appVersionName}")
+}
+def versionValues = appVersionName.tokenize('.').collect { it.toInteger() }
+if (versionValues[0] >= 2100) {
+    throw new GradleException("App version exceeds the Android version code limit")
+}
+def appVersionCode = versionValues[0] * 1000000 + versionValues[1] * 1000 + versionValues[2]
+
 android {
     namespace "com.birthday.harbourchaos"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,8 +18,8 @@ android {
         applicationId "com.birthday.harbourchaos"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -18,6 +29,8 @@ android {
     }
     buildTypes {
         release {
+            // Retain the signing identity of installed 1.1/1.2 copies. Packaging checks its fingerprint.
+            signingConfig signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
