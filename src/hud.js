@@ -2,7 +2,9 @@ import {createElement,Camera,Pause,Sunset,Sun,Moon,PawPrint,ArrowBigUp,Repeat2,C
 import {district,isWater} from './districts.js';
 import {names} from './collection.js';
 import {eggs} from './activities.js';
-import {Droplets,SprayCan,Zap,Crosshair,Heart,ChevronsUpDown} from 'lucide';
+import {Landmark,Building2,Gem,Store} from 'lucide';
+import {venues} from './inventory.js';
+import {Droplets,SprayCan,Zap,Crosshair,Heart,ChevronsUpDown,Radio,Orbit} from 'lucide';
 
 export function prepareControls() {
   const find = name=>document.querySelector(name);
@@ -33,7 +35,7 @@ export function prepareControls() {
   let mode,stamina;
   return {
     weapon(i,label){
-      icon(find('#weapon-icon'),[Droplets,SprayCan,Zap][i]);
+      icon(find('#weapon-icon'),[Droplets,SprayCan,Zap,Radio,Orbit][i]);
       weaponButton.title=`Change weapon · ${label}`;
       weaponButton.setAttribute('aria-label',weaponButton.title);
     },
@@ -86,6 +88,11 @@ export function drawMap(game,layout) {
   for(const item of game.boats)point(item,'#b2f6ff',4);
   for(const item of game.kappas)if(item.userData.hp)point(item,'#f76646',5);
   for(const item of game.markers)if(item.visible)point(item,'#ffca46',7);
+  for(const d of game.buildings.doors.nearby){
+    const x=d.x-6/scale,z=d.z-6/scale;
+    ctx.fillStyle=venues[d.type].color;ctx.strokeStyle='#152530';ctx.lineWidth=2/scale;
+    ctx.fillRect(x,z,12/scale,12/scale);ctx.strokeRect(x,z,12/scale,12/scale);
+  }
   if(game.cake.visible)point(game.cake,'#ff89c4',9);
   const destination=game.festivals.target;
   if(destination){
@@ -132,6 +139,22 @@ export function bindChart(game,layout){
   const canvas=panel.querySelector('canvas');
   const ctx=canvas.getContext('2d');
   const stations=layout.points.travel;
+  const [districts,buildings]=panel.querySelectorAll('#map-tabs button');
+  const list=panel.querySelector('#venues');
+  function showBuildings(active){
+    buildings.setAttribute('aria-pressed',String(active));districts.setAttribute('aria-pressed',String(!active));
+    panel.querySelector('.stations').hidden=active;list.hidden=!active;
+  }
+  districts.onclick=()=>showBuildings(false);buildings.onclick=()=>showBuildings(true);
+  const icons={bank:Landmark,office:Building2,gallery:Gem,shop:Store};
+  for(const d of game.buildings.doors.destinations){
+    const button=document.createElement('button');
+    button.dataset.venue=d.type;
+    button.append(createElement(icons[d.type]),venues[d.type].name);
+    button.firstChild.style.color=venues[d.type].color;
+    button.onclick=()=>game.buildings.travel(d);
+    list.append(button);
+  }
   panel.querySelector('[data-close]').replaceChildren(createElement(X));
   for(const stop of stations){
     const button=document.createElement('button');
@@ -144,10 +167,11 @@ export function bindChart(game,layout){
     };
     panel.querySelector('.stations').append(button);
   }
-  function open(){
+  function open(showVenues=false){
     if(game.paused)return;
+    showBuildings(showVenues);
     game.toggleModal('travel-menu',true);
-    const p=game.player.position;
+    const p=game.buildings.room?.door??game.player.position;
     const [x0,z0,x1]=district.bounds;
     const scale=canvas.width/(x1-x0);
     ctx.save();ctx.scale(scale,scale);ctx.translate(-x0,-z0);
@@ -158,6 +182,7 @@ export function bindChart(game,layout){
     }
     for(const marker of game.markers)if(marker.visible)dot(marker.position.x,marker.position.z,'#ffc150',10);
     if(game.cake.visible)dot(game.cake.position.x,game.cake.position.z,'#ff89c4',17);
+    for(const d of game.buildings.doors.destinations)dot(d.x,d.z,venues[d.type].color,9);
     if(game.festivals.hunt)for(const egg of eggs)if(!(game.state.eggMask&(1<<egg.index)))dot(egg.x,egg.z,'#f7afea',8);
     const target=game.festivals.target;
     if(target)dot(target.x,target.z,'#ff73c4',15);
@@ -173,6 +198,7 @@ export function bindChart(game,layout){
     ctx.fillStyle='#0a2538';ctx.font='bold 25px sans-serif';
     ctx.fillRect(32,canvas.height-34,scale*2000,6);ctx.fillText('2 km',32,canvas.height-46);
   }
-  game.minimap.onclick=open;
+  game.openMap=open;
+  game.minimap.onclick=()=>open();
   game.minimap.onkeydown=event=>{if(event.key==='Enter')open();};
 }

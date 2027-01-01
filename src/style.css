@@ -118,6 +118,8 @@ button { -webkit-tap-highlight-color:transparent; touch-action:none; }
 #pause-menu :is(select,input) {font:inherit;color:var(--ink);padding:6px;min-height:38px;width:100%;border:1px solid var(--line);border-radius:4px;background:#152f45;accent-color:var(--aqua);}
 #pause-menu :disabled {opacity:.55;cursor:default;}
 #pause-menu #reminders-panel label {flex-direction:row;align-items:center;justify-content:space-between;color:var(--ink);}
+#pause-menu #camera-setting {flex-direction:row;align-items:center;justify-content:space-between;padding:0 10px;border:1px solid var(--line);border-radius:5px;}
+#pause-menu #camera-view {width:auto;min-width:0;border:none;background:var(--glass);color:var(--aqua);font-weight:bold;}
 #pause-menu input[type=checkbox] {width:21px;height:21px;}
 #pause-menu .map-credit,#alert-status,#gift-list {grid-column:1/-1;margin:4px 0;font-size:11px;}
 #gift-list {display:flex;flex-wrap:wrap;gap:9px 15px;}
@@ -139,3 +141,35 @@ button { -webkit-tap-highlight-color:transparent; touch-action:none; }
 #memories button svg {width:16px;}
 @media (max-height:410px){#pause-menu .modal{padding:10px 16px;}#pause-tabs{margin-top:3px;}#pause-menu .pause-grid{gap:6px 12px;margin-top:8px;}}
 @media (max-width:490px){#pause-menu .pause-grid{grid-template-columns:1fr;}#pause-tabs button{font-size:11px;}}
+
+#map-tabs,#pack-tabs {display:flex;border-bottom:1px solid var(--line);}
+#map-tabs button,#pack-tabs button {flex:1;justify-content:center;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);padding:6px;cursor:pointer;font-size:13px;font-weight:700;}
+#map-tabs [aria-pressed=true],#pack-tabs [aria-pressed=true] {border-color:var(--gold);color:var(--gold);}
+#venues {display:grid;overflow:auto;touch-action:pan-y;}
+#venues[hidden],.stations[hidden] {display:none;}
+#venues button {background:#193a49;border-top:1px solid #345664;font-weight:600;font-size:13px;touch-action:pan-y;}
+#venues button:active {background:#226a73;}
+.pack-panel {width:min(540px,96vw);height:min(470px,93dvh);display:grid;grid-template-rows:auto auto 1fr auto;padding:10px 18px;
+  border:1px solid var(--line);border-top:3px solid var(--gold);border-radius:6px;background:#102732fa;font-size:14px;}
+.pack-panel .modal-head,.pack-panel footer {display:flex;align-items:center;gap:14px;min-height:46px;}
+.pack-panel h2 {font:800 23px Barlow,system-ui,sans-serif;margin:0;}
+#pack-cash {color:var(--aqua);margin-left:auto;font-size:17px;}
+.pack-panel button {display:flex;align-items:center;justify-content:center;gap:8px;border:0;min-height:44px;min-width:44px;background:transparent;color:inherit;cursor:pointer;font-weight:650;}
+.pack-panel svg {width:19px;height:19px;flex:none;}
+#pack-items {overflow:auto;touch-action:pan-y;overscroll-behavior:contain;}
+#pack-items>div {display:flex;align-items:center;gap:12px;min-height:52px;border-bottom:1px solid #ffffff1a;}
+#pack-items>div>svg {color:var(--gold);margin:0 5px;}
+#pack-items span {color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums;font-size:13px;}
+#pack-items button,#pack-action {border:1px solid #ffffff25;border-radius:5px;min-width:116px;font-size:13px;background:#214854;color:#effffb;touch-action:pan-y;}
+#pack-items button:disabled,#pack-action:disabled {opacity:.55;cursor:default;}
+#pack-items .equipped button {background:#153c3c;color:var(--aqua);opacity:1;border-color:#8ee5ce63;}
+.pack-panel footer {border-top:1px solid var(--line);padding-top:6px;justify-content:space-between;color:var(--aqua);font-weight:650;}
+#pack-action {background:var(--gold);color:#162b30;}
+@media(max-height:465px){
+  .pack-panel {padding:4px 14px;}
+  #pack-items>div {min-height:46px;}
+  .pack-panel:has(#pack-tabs button:last-child[aria-pressed=true]) footer:has(#pack-action[hidden]) {min-height:27px;padding-top:2px;font-size:12px;}
+  .indoors #vitals {display:none;}
+}
+@media(max-height:380px){.pack-panel{padding:3px 12px;}#pack-items>div{min-height:48px;}}
+@media(max-width:480px){#pack-items>div{gap:5px;font-size:12px;}#pack-items span{font-size:11px;}#pack-items button{min-width:96px;}}

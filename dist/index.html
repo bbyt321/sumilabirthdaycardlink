@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#0b151d" />
     <meta name="description" content="Victoria Harbour Chaos Birthday Edition" />
     <title>Victoria Harbour Chaos</title>
-    <script type="module" crossorigin src="/assets/index-B1RX080o.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-BxTC7Byn.css">
+    <script type="module" crossorigin src="/assets/index-CFzU4jI0.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-GbZXfBpt.css">
   </head>
   <body>
     <div id="app">
@@ -30,6 +30,8 @@
       <div id="hud" class="hud hidden">
         <header class="topbar">
           <div class="top-actions">
+            <button id="bag-button" class="icon-button" title="Backpack" aria-label="Backpack"><span id="bag-count" hidden></span></button>
+            <button id="leave-button" class="icon-button" title="Leave building" aria-label="Leave building"></button>
             <button id="theme-button" class="icon-button" title="Cycle time of day" aria-label="Cycle time of day">SUNSET</button>
             <button id="photo-button" class="icon-button" title="Photo mode" aria-label="Photo mode">PHOTO</button>
             <button id="pause-button" class="icon-button" title="Pause menu" aria-label="Pause menu">MENU</button>
@@ -77,6 +79,7 @@
         </div>
 
         <div id="toast" class="toast" aria-live="polite"></div>
+        <button id="interact-button" hidden></button>
         <div id="center-reticle" class="center-reticle" aria-hidden="true"></div>
       </div>
 
@@ -85,9 +88,19 @@
           <canvas width="1440" height="960" aria-label="Victoria Harbour with ferry routes and missions"></canvas>
           <div class="chart-side">
             <div class="modal-head"><strong>Fast travel</strong><button aria-label="Close map" title="Close map" data-close="travel-menu"></button></div>
+            <nav id="map-tabs" aria-label="Destinations"><button aria-pressed="true">Districts</button><button aria-pressed="false">Buildings</button></nav>
             <div class="stations"></div>
+            <div id="venues" hidden></div>
           </div>
         </div>
+      </div>
+      <div id="pack-menu" class="modal-shell hidden" aria-hidden="true">
+        <section class="pack-panel" role="dialog" aria-labelledby="pack-title">
+          <div class="modal-head"><h2 id="pack-title">Backpack</h2><strong id="pack-cash"></strong><button title="Close backpack" aria-label="Close backpack" data-close="pack-menu"></button></div>
+          <nav id="pack-tabs" aria-label="Backpack"><button aria-pressed="true">Loot</button><button aria-pressed="false">Weapons</button></nav>
+          <div id="pack-items"></div>
+          <footer><span id="pack-status" role="status"></span><button id="pack-action"></button></footer>
+        </section>
       </div>
       <div id="pause-menu" class="modal-shell hidden" aria-hidden="true">
         <div class="modal panel-glass">
@@ -101,6 +114,9 @@
           <section id="harbour-panel" class="pause-grid">
             <button id="update-check-button" class="menu-row" type="button" hidden><span id="update-label">App update</span><strong id="update-status" aria-live="polite">Check for updates</strong></button>
             <button id="graphics-button" class="menu-row"><span>Graphics</span><strong id="graphics-value">BALANCED</strong></button>
+            <label id="camera-setting">Camera view<select id="camera-view">
+              <option value="wide">Wide</option><option value="extra">Extra wide</option><option value="classic">Classic</option>
+            </select></label>
             <button id="audio-button" class="menu-row"><span>Audio</span><strong id="audio-value">ON</strong></button>
             <button id="unstuck-button" class="menu-row"><span>Unstuck</span><strong>RETURN TO CENTRAL PIER</strong></button>
             <button id="clean-photo" class="menu-row">Photo Mode</button>

@@ -140,6 +140,84 @@ async function run(){
     if(updates)return;
     await snapshot(page,source?'development':'harbour');
     if(source)await confirmCharacter(page);
+    if(process.argv.includes('--buildings')){
+      if(source){
+        const checks=await page.evaluate(()=>{
+          const g=window.harbour,c=g.camera,initial=g.cameraYaw;
+          const checks={};
+          checks.default=c.fov===66&&g.cameraDistance>2;
+          checks.packs=!!g.dog.getObjectByName('Backpack')&&!!g.shark.getObjectByName('Backpack');
+          checks.turns=[Math.PI,1.1,-2.2,0].every(angle=>{
+            g.cameraYaw=initial+angle;g.updateCamera(.016);c.updateMatrixWorld();
+            const center=g.follow.anchor.clone().project(c);
+            const dir=c.getWorldDirection(center.clone());
+            return center.x<-.08&&center.x>-.3&&center.y<-.2&&center.y>-.55&&
+              c.position.distanceTo(g.player.position)>2&&Math.abs(dir.x*Math.cos(g.cameraYaw)-dir.z*Math.sin(g.cameraYaw))<1e-6;
+          });
+          return checks;
+        });
+        console.log('Framing',checks);assert(Object.values(checks).every(Boolean));
+      }
+      const tap=selector=>page.tap(selector);
+      await tap('#pause-button');
+      await page.selectOption('#camera-view','extra');
+      await tap('[data-close=pause-menu]');
+      if(source)await page.waitForFunction(()=>window.harbour.camera.fov===73);
+      await tap('#minimap');await tap('#map-tabs button:last-child');
+      assert.equal(await page.locator('#venues button').count(),4);
+      await page.screenshot({path:`${out}/buildings.png`});
+      async function enter(type){
+        await tap(`[data-venue=${type}]`);
+        await page.waitForSelector('#interact-button:visible');
+        if(type==='bank')await snapshot(page,'bank-door');
+        await tap('#interact-button');
+        await page.waitForSelector('body.indoors');
+        await snapshot(page,type);
+      }
+      async function approach(){
+        const stick=await page.locator('#stick-zone').boundingBox();
+        await page.mouse.move(stick.x+stick.width/2,stick.y+stick.height*.15);
+        await page.mouse.down();
+        try{await page.waitForSelector('#interact-button:visible',{timeout:20000});}
+        finally{await page.mouse.up();}
+      }
+      await enter('bank');await approach();
+      assert.match(await page.textContent('#interact-button'),/Gold bar/);
+      await tap('#interact-button');
+      await page.waitForFunction(()=>document.querySelector('#bag-count').textContent==='1');
+      await tap('#bag-button');
+      assert.match(await page.textContent('#pack-items'),/Gold bar/);
+      await page.screenshot({path:`${out}/backpack.png`});
+      await tap('#pack-action');await enter('shop');await approach();
+      await tap('#interact-button');
+      assert.equal(await page.textContent('#pack-title'),'Exchange');
+      await tap('#pack-action');
+      assert.equal(await page.textContent('#pack-cash'),'HK$600');
+      await tap('#pack-tabs button:last-child');
+      const pulse=page.locator('#pack-items>div').filter({hasText:'Pulse blaster'}).getByRole('button');
+      await pulse.scrollIntoViewIfNeeded();
+      await page.screenshot({path:`${out}/exchange.png`});
+      await pulse.tap();
+      assert.equal(await page.textContent('#pack-cash'),'HK$0');
+      assert.equal(await pulse.textContent(),'Equipped');
+      await tap('[data-close=pack-menu]');await tap('#leave-button');
+      assert.equal(await page.textContent('#weapon-name'),'Pulse blaster');
+      assert(await page.isVisible('[data-control=fire]'));
+      await tap('[data-control=fire]');
+      await page.setViewportSize({width:640,height:320});
+      for(const type of ['office','gallery']){
+        await tap('#minimap');await tap('#map-tabs button:last-child');
+        await enter(type);await approach();await tap('#interact-button');
+        await tap('#leave-button');
+      }
+      await page.reload();await page.waitForSelector('#hud:not(.hidden)');
+      assert.equal(await page.textContent('#weapon-name'),'Pulse blaster');
+      assert.equal(await page.textContent('#bag-count'),'2');
+      assert.equal(await page.inputValue('#camera-view'),'extra');
+      assert.deepEqual(errors,[]);
+      console.log('All four interiors, touch movement, loot, shop, weapon purchase, exits and reload passed');
+      return;
+    }
     if(process.argv.includes('--quick')){assert.deepEqual(errors,[]);return;}
     await page.tap('#minimap');
     await page.waitForSelector('#travel-menu:not(.hidden)');

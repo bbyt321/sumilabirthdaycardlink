@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GAME_CONFIG } from '../config.js';
 import { InputManager } from './input.js';
+import { FollowCamera, views, clampPitch } from './camera.js';
 import { loadHarbour, passable, stopCamera, isWater, layout, groundAt, district } from './harbour.js';
 import { loadCompanions, animateCompanion } from './companions.js';
 import { batchActor, Effects, contact } from './effects.js';
@@ -12,7 +13,9 @@ import { Festivals } from './festivals.js';
 import { cakeIsland } from './scenery.js';
 import { bindFestivals,photoMode } from './panel.js';
 import { bindReminders } from './reminders.js';
-import { Crowd,Combat,weapons } from './crowd.js';
+import { Crowd,Combat } from './crowd.js';
+import { loadPack } from './inventory.js';
+import { Buildings } from './buildings.js';
 import './style.css';
 import './hud.css';
 
@@ -451,13 +454,12 @@ class HarbourGame {
     this.audio = new AudioDirector();
     this.clock = new THREE.Clock();
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, .055, 5600);
+    this.camera = new THREE.PerspectiveCamera(views.wide.fov, window.innerWidth / window.innerHeight, .055, 5600);
     this.renderer = null;
     this.sun = null;
     this.hemi = null;
     this.direction = new THREE.Vector3();
-    this.lookTarget = new THREE.Vector3();
-    this.desired = new THREE.Vector3();
+    this.follow = new FollowCamera();
     this.velocity = new THREE.Vector3();
     this.patrolDirection = new THREE.Vector3();
     this.actionOrigin = new THREE.Vector3();
@@ -476,8 +478,7 @@ class HarbourGame {
     this.gifts = [];
     this.cake = null;
     this.cameraYaw = places.travel[0][3];
-    this.cameraPitch = .13;
-    this.cameraDistance = 1.7;
+    this.cameraPitch = .16;
     this.cameraDrag = null;
     this.paused = false;
     this.theme = GAME_CONFIG.startTimeOfDay in THEME_COLORS ? GAME_CONFIG.startTimeOfDay : 'sunset';
@@ -486,6 +487,7 @@ class HarbourGame {
     this.audioEnabled = true;
     this.graphicsHigh = false;
     this.state = this.loadState();
+    this.cameraDistance = views[this.state.cameraView].distance;
     this.theme = this.state.theme;
     this.missionData = this.createMissionData();
     this.controls=prepareControls();
@@ -503,6 +505,8 @@ class HarbourGame {
       const inventory=collection(parsed);
       return {
         character: parsed.character === 'shark' ? 'shark' : 'dog',
+        pack: loadPack(parsed.pack),
+        cameraView: Object.hasOwn(views, parsed.cameraView) ? parsed.cameraView : 'wide',
         wanted: clamp(Number(parsed.wanted) || 0, 0, 5),
         missions: [0,1,2].map(i=>!!parsed.missions?.[i]).concat(inventory.giftIds.length===GAME_CONFIG.gifts.length),
         ...inventory,
@@ -511,13 +515,15 @@ class HarbourGame {
         theme: parsed.theme in THEME_COLORS ? parsed.theme : this.theme
       };
     } catch {
-      return { character: 'dog', wanted: 0, missions: [false, false, false, false], ...collection(), rallyProgress: 0, finale: false, theme: this.theme };
+      return { character: 'dog', pack:loadPack(), cameraView:'wide', wanted: 0, missions: [false, false, false, false], ...collection(), rallyProgress: 0, finale: false, theme: this.theme };
     }
   }
 
   saveState() {
     localStorage.setItem('vhc-save', JSON.stringify({
       character: this.state.character,
+      pack: this.state.pack,
+      cameraView: this.state.cameraView,
       wanted: this.state.wanted,
       missions: this.state.missions,
       giftProgress: this.state.giftProgress,
@@ -582,7 +588,7 @@ class HarbourGame {
     this.player = new THREE.Group();
     this.player.add(this.dog, this.shark);
     this.player.position.copy(SPAWN);
-    this.player.rotation.y = this.cameraYaw+.48;
+    this.player.rotation.y = this.cameraYaw + Math.PI;
     this.player.userData = { vertical: 0, verticalVelocity: 0, jumpCount: 0, actionCooldown: 0, promptCooldown: 0, mounted: null, morphModel: null, lastDirection: new THREE.Vector3(0, 0, -1) };
     this.scene.add(this.player);
     this.shark.visible = this.state.character === 'shark';
@@ -627,6 +633,7 @@ class HarbourGame {
     this.festivals=new Festivals(this);
     this.crowd=new Crowd(this.scene);
     this.combat=new Combat(this);
+    this.buildings=new Buildings(this);
     this.bindUI();
     bindFestivals(this);
     bindReminders((festival,title)=>this.festivals.notify(festival,title));
@@ -681,6 +688,13 @@ class HarbourGame {
     document.addEventListener('pointerdown',()=>this.audio.ensure(),{once:true});
     document.addEventListener('keydown',()=>this.audio.ensure(),{once:true});
     document.querySelector('#pause-button').addEventListener('click', () => this.toggleModal('pause-menu', true));
+    const view = document.querySelector('#camera-view');
+    view.value = this.state.cameraView;
+    view.onchange = () => {
+      this.state.cameraView = view.value;
+      this.cameraDistance = views[view.value].distance;
+      this.saveState();
+    };
     document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => this.toggleModal(button.dataset.close, false)));
     document.querySelector('#graphics-button').addEventListener('click', () => {
       this.graphicsHigh = !this.graphicsHigh;
@@ -725,7 +739,7 @@ class HarbourGame {
     this.canvas.addEventListener('pointermove', (event) => {
       if (!this.cameraDrag || this.cameraDrag.id !== event.pointerId) return;
       this.cameraYaw -= (event.clientX - this.cameraDrag.x) * 0.008;
-      this.cameraPitch = clamp(this.cameraPitch - (event.clientY - this.cameraDrag.y) * 0.004, -.035, .88);
+      this.cameraPitch = clampPitch(this.cameraPitch - (event.clientY - this.cameraDrag.y) * 0.004);
       this.cameraDrag.x = event.clientX;
       this.cameraDrag.y = event.clientY;
     });
@@ -754,6 +768,7 @@ class HarbourGame {
   }
 
   resetPlayerAtPier(stop=places.travel[0]) {
+    this.buildings.leave();
     const mounted = this.player.userData.mounted;
     if (mounted) mounted.userData.mounted = false;
     this.player.userData.mounted = null;
@@ -765,11 +780,11 @@ class HarbourGame {
     this.player.userData.lastDirection.set(0, 0, -1);
     this.player.position.set(stop[1],groundAt(stop[1],stop[2]),stop[2]);
     this.cameraYaw=stop[3];
-    this.cameraPitch=.13;
+    this.cameraPitch=.16;
     this.velocity.setScalar(0);
     this.player.visible=true;
     this.updateCamera(1);
-    this.player.rotation.y = this.cameraYaw+.48;
+    this.player.rotation.y = this.cameraYaw + Math.PI;
     this.dog.scale.setScalar(1);
     this.shark.scale.set(1, 1, 1);
     this.state.wanted = 0;
@@ -871,6 +886,7 @@ class HarbourGame {
   }
 
   nearbyRide(){
+    if(this.buildings.room)return null;
     let nearest=null,best=7;
     for(const vehicle of this.vehicles){
       const distance=flatDistance(vehicle.position,this.player.position);
@@ -982,7 +998,8 @@ class HarbourGame {
     const mounted = this.player.userData.mounted;
     const moveAmount = input.magnitude;
     const p=this.player.position, data=this.player.userData;
-    let inSea = isWater(p.x,p.z)&&this.festivals.floor(p.x,p.z)===null;
+    const room=this.buildings.room;
+    let inSea = !room&&isWater(p.x,p.z)&&this.festivals.floor(p.x,p.z)===null;
     const isDog = this.state.character === 'dog';
     const currentResource = this.state.resource ?? 100;
     if(currentResource<=.01) this.recovering=true;
@@ -991,6 +1008,7 @@ class HarbourGame {
     let speed = isDog ? 6.4 : 21;
     if (inSea && isDog) speed = 2.8;
     if (!inSea && !isDog) speed = 5.4;
+    if(room)speed=3.6;
     if (mounted) speed = mounted.userData.speed * (mounted.userData.isBoat ? 1.2 : 1);
     const wantsBoost = sprinting;
     if (wantsBoost) speed *= 1.55;
@@ -1018,14 +1036,19 @@ class HarbourGame {
     const WORLD=this.bounds;
     for(let i=0;i<slices;i++) {
       const x=clamp(p.x+dx/slices,WORLD.xMin,WORLD.xMax), z=clamp(p.z+dz/slices,WORLD.zMin,WORLD.zMax);
+      if(room){
+        if(room.clear(x,p.z))p.x=x;
+        if(room.clear(p.x,z))p.z=z;
+        continue;
+      }
       if(passable(x,p.z,data.vertical,mode)&&(!mounted||this.festivals.floor(x,p.z)===null)) p.x=x;
       if(passable(p.x,z,data.vertical,mode)&&(!mounted||this.festivals.floor(p.x,z)===null)) p.z=z;
     }
-    const cake=this.festivals.floor(p.x,p.z);
+    const cake=room?0:this.festivals.floor(p.x,p.z);
     const ground=cake??groundAt(p.x,p.z);
     if (mounted) mounted.position.set(p.x,ground,p.z);
     inSea = cake===null&&isWater(p.x,p.z);
-    if(this.input.consume('jump') && !mounted) this.jump();
+    if(this.input.consume('jump') && !mounted && !room) this.jump();
     if(inSea && moveAmount>.3 && this.time>this.wakeAt) {
       this.effects.emit(p,0xbceff5,5,2,'wake');
       this.wakeAt=this.time+.065;
@@ -1043,14 +1066,14 @@ class HarbourGame {
     this.contact.material.opacity=Math.max(.08,1-data.vertical*.34);
     this.contact.scale.setScalar(isDog?.258:.395);
     const radius=mounted?.userData.isBoat?1.9:isDog?.36:.49;
-    this.world.wake(p,inSea&&data.vertical<.1?radius:0,.11+.34*moveAmount);
+    if(!room)this.world.wake(p,inSea&&data.vertical<.1?radius:0,.11+.34*moveAmount);
     this.player.userData.actionCooldown = Math.max(0, this.player.userData.actionCooldown - dt);
-    if(this.input.consume('weapon'))this.combat.select((this.combat.index+1)%weapons.length);
-    if(this.input.consume('fire')||this.input.isDown('fire'))this.combat.fire();
-    if (this.input.consume('action')) this.performAction();
+    if(this.input.consume('weapon'))this.combat.cycle();
+    if(!room&&(this.input.consume('fire')||this.input.isDown('fire')))this.combat.fire();
+    if (!room&&this.input.consume('action')) this.performAction();
     if (this.input.consume('switch')) this.switchCharacter();
-    if (this.input.consume('cucumber')) this.tossCucumber();
-    if (this.input.consume('ride')) this.tryRide();
+    if (!room&&this.input.consume('cucumber')) this.tossCucumber();
+    if (this.input.consume('ride')&&!this.buildings.interact()&&!room) this.tryRide();
     const activeModel = isDog ? this.dog : this.shark;
     let modelScale = 1;
     if (this.player.userData.morphModel === activeModel) {
@@ -1147,24 +1170,14 @@ class HarbourGame {
   }
 
   updateCamera(dt) {
-    const look = this.input.consumeLook();
-    this.cameraYaw -= look.x;
-    this.cameraPitch = clamp(this.cameraPitch - look.y,-.035,.88);
-    const riding=this.player.userData.mounted;
-    const target=this.lookTarget.copy(this.player.position);
-    target.y=riding?target.y+(riding.userData.isBoat?1.74:1.2):Math.max(-.20,target.y+(this.dog.visible?.32:.23));
-    const distance=riding?7.7:this.cameraDistance+(this.shark.visible?.27:0);
-    const horizontal = Math.cos(this.cameraPitch) * distance;
-    const desired = this.desired.set(Math.sin(this.cameraYaw)*horizontal,Math.sin(this.cameraPitch)*distance+(riding?.64:.135),Math.cos(this.cameraYaw)*horizontal).add(target);
-    desired.y=Math.max(desired.y,.24);
-    const clipped=stopCamera(target,desired);
-    this.camera.position.lerp(desired,clipped?1:1-Math.exp(-13*dt));
-    stopCamera(target,this.camera.position);
-    this.camera.lookAt(target);
+    this.follow.update(this, dt, this.buildings.room?.stopCamera ?? stopCamera);
   }
 
   updateHud() {
     const isDog = this.state.character === 'dog';
+    const countBadge=document.querySelector('#bag-count');
+    countBadge.hidden=!this.state.pack.items.length;
+    countBadge.textContent=this.state.pack.items.length;
     this.controls.status(isDog,this.player.userData.mounted?.userData,this.state.resource??100,this.nearbyRide());
     if(this.lastWanted!==this.state.wanted){
       this.lastWanted=this.state.wanted;
@@ -1173,6 +1186,7 @@ class HarbourGame {
       stars.setAttribute('aria-label',`Wanted level ${this.state.wanted} of 5`);
       stars.innerHTML=formatStars(this.state.wanted);
     }
+    if(this.buildings.room)return this.buildings.drawRoom();
     const count = this.state.missions.filter(Boolean).length;
     const nextIndex = this.state.missions.findIndex((complete) => !complete);
     const f=this.festivals;
@@ -1243,25 +1257,37 @@ class HarbourGame {
     }
     this.time += dt;
     this.delta=dt;
-    this.crowd.update(dt,this.time,this.player.position);
+    const look = this.input.consumeLook();
+    this.cameraYaw -= look.x;
+    this.cameraPitch = clampPitch(this.cameraPitch - look.y);
+    if(!this.buildings.room)this.crowd.update(dt,this.time,this.player.position);
     this.updatePlayer(dt);
-    this.updateWorld(dt);
-    this.festivals.update(dt);
-    this.updateKappas(dt);
-    this.contact.updateNearby(this);
-    this.effects.update(dt,this);
+    this.buildings.update();
+    const room=this.buildings.room;
+    if(!room){
+      this.updateWorld(dt);
+      this.festivals.update(dt);
+      this.updateKappas(dt);
+      this.contact.updateNearby(this);
+      this.effects.update(dt,this);
+    }
     this.updateCamera(dt);
-    this.combat.update();
-    this.world.update(this.player.position,this.camera,this.time,this.graphicsHigh);
-    if(this.time>=this.nextShadow) this.updateSun();
-    this.checkMissionTriggers();
+    if(!room){
+      this.combat.update();
+      this.world.update(this.player.position,this.camera,this.time,this.graphicsHigh);
+      if(this.time>=this.nextShadow) this.updateSun();
+      this.checkMissionTriggers();
+    }else if(this.time>=this.nextShadow){
+      this.renderer.shadowMap.needsUpdate=true;
+      this.nextShadow=this.time+.08;
+    }
     if (this.time - this.lastToast > 3.2) this.toastElement.classList.remove('show');
     if (this.time>=this.hudTime) {
       this.hudTime=this.time+.083;
       this.updateHud();
-      drawMap(this,layout);
+      if(!room)drawMap(this,layout);
     }
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(room?.scene??this.scene, this.camera);
     this.input.endFrame();
   }
 }

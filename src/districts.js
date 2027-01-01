@@ -75,6 +75,17 @@ export function passable(x,z,height=0,mode='foot'){
   return !blocked(x,z,height,driving?1.22:.18);
 }
 
+export function nearbyBuildingIds(x,z,radius){
+  const ids=new Set();
+  for(let i=Math.floor((x-radius)/40);i<=Math.floor((x+radius)/40);i++){
+    for(let j=Math.floor((z-radius)/40);j<=Math.floor((z+radius)/40);j++){
+      const row=buildings.get(i*1024+j);
+      if(row)for(const [,,id] of row)if(id!==undefined)ids.add(id);
+    }
+  }
+  return ids;
+}
+
 export function stopCamera(target,desired){
   const x=desired.x-target.x,y=desired.y-target.y,z=desired.z-target.z;
   const steps=Math.ceil(Math.hypot(x,y,z)*4);
@@ -99,7 +110,7 @@ export async function indexMap(){
       for(let k=Math.floor((Math.min(edge[1],edge[3])-3)/40);k<=Math.floor((Math.max(edge[1],edge[3])+3)/40);k++)insert(coast,k,edge);
     }
   }
-  for(const row of district.blocks)indexRow(buildings,row[1],0,40,2,row);
+  district.blocks.forEach(([h,poly],id)=>indexRow(buildings,poly,0,40,2,[h,poly,id]));
   for(const [a,b,c,d,h] of layout.blocks){
     const shape=[a,b,c,b,c,d,a,d];
     indexRow(buildings,shape,0,40,2,[h,shape]);

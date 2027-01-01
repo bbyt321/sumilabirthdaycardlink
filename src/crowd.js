@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {groundAt,passable,isWater,layout} from './harbour.js';
 import {Ornament,place,cream,gold,red,mint} from './festival-art.js';
+import {weapons,owns} from './inventory.js';
 
 const styles=[
   [0xf3bd90,0x261e2a,0xf3ebe3,0x244268], [0xb97552,0x281c20,0xe36f4a,0x1e3143],
@@ -112,18 +113,19 @@ export class Crowd {
   }
 }
 
-export const weapons=[
-  {name:'Water blaster',damage:18,range:28,reload:.25,color:0x60dcff},
-  {name:'Foam cannon',damage:42,range:18,reload:1.1,color:cream},
-  {name:'Stun baton',damage:58,range:4.5,reload:.72,color:mint}
-];
-
-function weaponModel(index,parent){
+export function weaponModel(index,parent){
   const p=new Ornament();
   p.drum(0x202e41,0,0,0,.031,.028,.135,8,.1);
   if(index===2){
     p.drum(mint,0,.159,0,.036,.036,.232);p.drum(0x25354a,0,.077,0,.061,.061,.043);
     p.ball(gold,0,.282,0,.038);
+  }else if(index>=3){
+    const color=weapons[index].color, radius=index===3?.047:.098;
+    p.box(0x293448,0,.086,0,.11,.12,.28);
+    p.drum(0x384e60,0,.09,.20,radius,radius,.30,12,0,Math.PI/2);
+    for(const z of [.11,.21,.33])p.drum(color,0,.09,z,radius+.01,radius+.01,.032,12,0,Math.PI/2);
+    if(index===3)p.box(color,0,.16,.04,.042,.042,.20);
+    else p.ball(color,0,.18,-.014,.11);
   }else{
     p.box(index?red:0x229ccd,0,.092,.052,.1,.09,.248);
     p.drum(gold,0,.092,.2,index?.077:.042,.049,.125,10,0,Math.PI/2);
@@ -141,11 +143,18 @@ export class Combat {
     this.background=new THREE.Color(0x311e2b);this.fill=new THREE.Color(0xf23e55);
     this.playerBar=document.querySelector('#health-bar');this.label=document.querySelector('#weapon-name');
     this.healthText=document.querySelector('#health-value');
-    this.select(0);
+    this.select(game.state.pack.equipped);
   }
   select(i){
+    if(!owns(this.g.state.pack,i))return;
+    this.g.state.pack.equipped=i;
     this.index=i;this.label.textContent=weapons[i].name;
     this.g.controls.weapon(i,weapons[i].name);
+  }
+  cycle(){
+    let i=this.index;
+    do {i=(i+1)%weapons.length;} while(!owns(this.g.state.pack,i));
+    this.select(i);this.g.saveState();
   }
   hurt(amount){
     const g=this.g;
@@ -167,7 +176,7 @@ export class Combat {
   }
   fire(){
     const g=this.g,p=g.player.position,w=weapons[this.index];
-    if(g.time<this.ready||g.player.userData.mounted)return;
+    if(g.time<this.ready||g.player.userData.mounted||g.buildings?.room)return;
     this.ready=g.time+w.reload;this.lastShot=g.time;
     const peace=g.festivals.celebrating;
     let best=null,score=Infinity;
@@ -186,11 +195,11 @@ export class Combat {
     const x=end?end.x-p.x:dx*w.range,z=end?end.z-p.z:dz*w.range;
     g.player.rotation.y=Math.atan2(x,z);
     if(this.index===2)g.effects.shock(p,mint,4.5);
-    else g.effects.trail(p,x,z,w.color,this.index===1);
-    g.audio.tone([470,115,780][this.index],.16,'triangle',.23);
+    else g.effects.trail(p,x,z,w.color,!!w.splash);
+    g.audio.tone([470,115,780,620,90][this.index],.16,'triangle',.23);
     if(!best)return;
     this.hit(best,w.damage);
-    if(this.index===1)for(const target of g.kappas)if(target!==best&&target.position.distanceTo(end)<4)this.hit(target,25);
+    if(w.splash)for(const target of g.kappas)if(target!==best&&target.position.distanceTo(end)<w.splash)this.hit(target,Math.round(w.damage*.6));
     g.state.wanted=Math.min(5,g.state.wanted+(best.civilian?2:1));
     g.effects.emit(end,w.color,13,2.4);g.saveState();
   }
@@ -203,7 +212,7 @@ export class Combat {
       this.healthText.textContent=hp;
       this.playerBar.parentElement.setAttribute('aria-valuenow',hp);
     }
-    for(let i=0;i<3;i++){
+    for(let i=0;i<this.models.length;i++){
       const model=this.models[i];model.visible=this.index===i && t-this.lastShot<2;
       if(!model.visible)continue;
       model.position.x=g.shark.visible?.235:.172;

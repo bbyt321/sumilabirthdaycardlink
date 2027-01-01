@@ -23,17 +23,27 @@ The signed debug build is `android/app/build/outputs/apk/debug/app-debug.apk`. T
 4. Verify with `node scripts/package-apk.js --verify` and `pnpm test`. Push the updated project including the generated files to `main`. GitHub Pages uses **Deploy from a branch**, `main`, `/(root)`. Both the project URL and the existing `/docs/` link serve the download.
 5. The separate Android workflow checks the source build, uploads the locally signed APK and creates a release named `v<version>`. It refuses to replace a published version with a different file. Keep the APK and manifest publicly readable for unauthenticated Android clients. No signing key is needed in CI.
 
-Open the v1.5.0 APK on the phone and choose **Update** to keep saves. On launch and resume, Android checks the latest stable GitHub release and the Pages manifest, at most once every six hours after a successful check. An unsuccessful check can retry after ten minutes. The pause menu's **App update** action checks immediately. Only an available newer APK opens the notice. Choose **Later** to keep playing or **Download APK** to open the browser, then use Android's **Update** option. Check `docs/releases.js` when moving the repository or changing its Pages address.
+Open the new APK on the phone and choose **Update** to keep saves. On launch and resume, Android checks the latest stable GitHub release and the Pages manifest, at most once every six hours after a successful check. An unsuccessful check can retry after ten minutes. The pause menu's **App update** action checks immediately. Only an available newer APK opens the notice. Choose **Later** to keep playing or **Download APK** to open the browser, then use Android's **Update** option. Check `docs/releases.js` when moving the repository or changing its Pages address.
 
 ## Controls
+
+The default **Wide** camera sits above the right shoulder. Drag the right side of the screen to look around. Change **Pause → Harbour → Camera view** to **Extra wide** or **Classic** for a centered view. The game remembers your choice.
 
 On a phone, tap the portrait beside the minimap to switch companions. The red bar is health and the mint bar is stamina or boost. **Ride** appears within seven metres of a vehicle and becomes **Exit** while riding. The wanted stars appear during a pursuit.
 
 `WASD` or arrow keys move. `Shift` sprints or boosts. `Space` jumps or breaches. `B` borks or tail-slaps. `C` switches between 小波（白松鼠狗） and Ikea shark. `E` or `F` boards a nearby ride. `G` throws a cucumber distraction. Drag the mouse to orbit the camera.
 
-Use the weapon icon or `Q` to cycle the water blaster, foam cannon and stun baton. Face a nearby target with the camera and hold the red crosshair or `R` to attack. The red bar shows health. Kappa patrols respond to attacks and return you to the pier at zero health. Health recovers after ten seconds without damage. Birthday celebrations suspend combat.
+Use the weapon icon or `Q` to cycle owned weapons. You start with the water blaster, foam cannon and stun baton. Face a nearby target with the camera and hold the red crosshair or `R` to attack. The red bar shows health. Kappa patrols respond to attacks and return you to the pier at zero health. Health recovers after ten seconds without damage. Birthday celebrations suspend combat.
 
 Tap the circular minimap to open the harbour chart. Choose Central, Tsim Sha Tsui, Wan Chai, West Kowloon, North Point or Kai Tak to fast travel. The main menu provides graphics, audio and unstuck controls. Mission progress is saved in `localStorage` under `vhc-save`.
+
+## Buildings and trading
+
+Tap the minimap and choose **Buildings** to travel to a marked door. More entrances appear as colored squares on the minimap as you explore. Walk up to a signed entrance on foot and tap **Enter** or press `E`. Buildings use four fictional room layouts. Footprints without a suitable entrance remain scenery.
+
+In Harbour Bank, Pier Office and Jade Gallery, approach a gold marker and tap **Take** or press `E`. Each theft raises your wanted level outside birthday celebrations. Each display restocks after five minutes. Use the exit icon or return to the door to leave.
+
+Both companions share an eight-slot backpack. Use its icon or `I` to check the contents. At the **Exchange** counter, tap **Trade** to sell one item or **Sell all**. In **Weapons**, purchase the Pulse blaster for HK$600 or the Bubble mortar for HK$1,400. Purchases equip immediately and stay unlocked in your save.
 
 ## Festivals and gifts
 
@@ -57,9 +67,11 @@ With Playwright and Chromium installed, run these commands from the project root
 pnpm test
 node tests/festivals.cjs
 node tests/play.cjs --source
+node tests/play.cjs --source --buildings
 node tests/skyline.cjs
 node tests/detail.cjs
 node tests/play.cjs docs/*.apk --quick
+node tests/play.cjs docs/*.apk --buildings
 node tests/play.cjs docs/*.apk --updates
 node tests/download.cjs
 ```

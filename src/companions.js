@@ -4,6 +4,32 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import dogUrl from '../assets/models/pomeranian.glb?url';
 import sharkUrl from '../assets/models/blahaj.glb?url';
 import {names} from './collection.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {Ornament} from './festival-art.js';
+
+function backpack(root,dog) {
+  const pack=new Ornament();
+  const navy=0x153844,canvas=0x168d8b,leather=0xcf6532,brass=0xffcb62;
+  const pouch=(color,x,y,z,w,h,d,r)=>pack.part(new RoundedBoxGeometry(w,h,d,2,r),color,x,y,z);
+  // Two saddlebags leave space for the curled tail and dorsal fin.
+  for(const side of [-1,1]){
+    const x=side*.122;
+    pouch(navy,x,0,0,.093,.134,.15,.025);
+    pouch(canvas,x,.019,.003,.096,.106,.154,.022);
+    pouch(leather,x,.052,0,.101,.047,.157,.016);
+    pouch(navy,x,-.003,-.074,.064,.069,.025,.009);
+    pack.box(brass,x,.012,-.089,.044,.019,.007);
+    pack.box(leather,x+side*.05,.01,0,.01,.088,.028);
+    pack.box(brass,x+side*.056,-.013,0,.008,.023,.036);
+    pack.box(navy,side*.084,.062,0,.028,.104,.126,side*.47);
+  }
+  if(dog){
+    pouch(canvas,0,.116,0,.18,.056,.13,.02);
+    for(const x of [-.056,.056]) pack.box(leather,x,.145,0,.021,.012,.13);
+  }
+  const mesh=pack.mesh(root,0,dog?.239:.203,dog?-.069:.096);
+  mesh.name='Backpack';mesh.castShadow=mesh.receiveShadow=true;
+}
 
 // Shade fine fibres at grazing angles. The lighting follows the animated normals
 // and the current sky instead of leaving the white coat self-lit at night.
@@ -57,6 +83,7 @@ function prepare({scene}, name) {
     if(m.name.startsWith('Detail'))m.side=THREE.DoubleSide;
   });
   scene.userData.bones=bones;
+  backpack(bones.Root,name===names.dog);
   scene.userData.phase=0;
   return scene;
 }
