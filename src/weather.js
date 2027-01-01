@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const common = `
   uniform sampler2D noiseMap;
   uniform vec3 sky, horizon, sun, water, lightDir;
-  uniform float time, night;
+  uniform float time, night, harvest, twilight;
   varying vec3 world;
 `;
 const finish = `
@@ -13,7 +13,7 @@ const finish = `
 
 export function atmosphere(scene,noise) {
   noise.wrapS=noise.wrapT=THREE.RepeatWrapping;
-  const uniforms={ noiseMap:{value:noise}, time:{value:0}, night:{value:0},
+  const uniforms={ noiseMap:{value:noise}, time:{value:0}, night:{value:0},harvest:{value:0},twilight:{value:0},
     sky:{value:new THREE.Color()}, horizon:{value:new THREE.Color()}, water:{value:new THREE.Color()},
     sun:{value:new THREE.Color()}, lightDir:{value:new THREE.Vector3()} };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(5400,32,18),new THREE.ShaderMaterial({
@@ -31,6 +31,11 @@ export function atmosphere(scene,noise) {
       float clouds=smoothstep(.42,.68,mist)*smoothstep(.03,.23,y);
       color=mix(color,mix(horizon,vec3(1.4,1.26,1.18),.28*(1.-night)),clouds*.66);
       color+=sun*(pow(align,7.)*.63+pow(align,120.)*.85+smoothstep(.99961,.99975,align)*5.);
+      color=mix(color,mix(vec3(.072,.017,.098),vec3(.001,.003,.022),smoothstep(0.,.5,y)),twilight);
+      if(harvest>.5){
+        float md=distance(d,normalize(vec3(.31,.275,-1.)));
+        color+=vec3(1.,.52,.13)*(.52*exp(-10.*md)+2.8*(1.-smoothstep(.109,.111,md)));
+      }
       gl_FragColor=vec4(color,1.);
     `+finish
   }));
@@ -68,11 +73,15 @@ export function atmosphere(scene,noise) {
       vec3 color=mix(water,reflected,.26+.65*f);
       color+=sun*(pow(spec,19.)*.30+pow(spec,350.)*2.7);
       color=mix(color,horizon,smoothstep(950.,3900.,length(cameraPosition-world)));
+      color=mix(color,vec3(.014,.01,.054)+color*.3,twilight);
+      color+=harvest*vec3(.86,.41,.069)*(.044+shimmer*.5*pow(max(dot(r,normalize(vec3(.31,.275,-1.))),0.),16.));
       gl_FragColor=vec4(color,1.);
     `+finish
   }));
   scene.add(sky,sea);
   return {
+    festival(key){uniforms.harvest.value=key==='midAutumn'?1:0;},
+    twilight(value){uniforms.twilight.value=value;},
     setTheme(theme,palette) {
       const night=theme==='night';
       uniforms.night.value=night?1:0;

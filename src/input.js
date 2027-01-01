@@ -26,6 +26,7 @@ export class InputManager {
 
   bindKeyboard() {
     window.addEventListener('keydown', (event) => {
+      if(event.target.closest?.('.modal-shell'))return;
       const key = event.key.toLowerCase();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) event.preventDefault();
       if (!this.keys.has(key)) this.justPressed.add(key);

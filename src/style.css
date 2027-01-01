@@ -143,8 +143,7 @@ button { -webkit-tap-highlight-color:transparent; touch-action:none; }
   #pause-menu .menu-row { align-items:center; padding:8px 10px; min-height:44px; gap:6px; }
 }
 .close-button { min-height:40px;padding:6px 16px; }
-.photo-mode .hud > *:not(.topbar):not(.mobile-controls),.photo-mode .top-actions > *:not(#photo-button),.photo-mode .mobile-controls > *:not(.camera-zone) {visibility:hidden;}
-.photo-mode #photo-button { opacity:.35; }
+.photo-mode #hud,.photo-mode #rotate-banner,.photo-mode #reminder-prompt {display:none;}
 .hud .minimap { pointer-events:auto;cursor:pointer;z-index:4; }
 .chart-panel { max-width:100%;display:flex;background:#112b39;color:#fff7e3;max-height:94dvh;overflow:hidden; }
 .chart-panel canvas { width:min(133dvh,calc(100vw - 226px));height:auto;aspect-ratio:1.5;align-self:center; }
@@ -209,3 +208,40 @@ button { -webkit-tap-highlight-color:transparent; touch-action:none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
 }
+[hidden] {display:none !important;}
+#pause-menu .modal {width:min(680px,100%);border-top:3px solid var(--gold);border-radius:6px;}
+#pause-menu .modal-head {align-items:center;}
+#pause-menu h2 {margin:0;font-size:21px;}
+#pause-tabs {display:flex;gap:3px;border-bottom:1px solid var(--line);margin-top:8px;}
+#pause-tabs button {border:0;border-bottom:3px solid transparent;background:transparent;cursor:pointer;flex:1;padding:10px 4px;color:var(--muted);font-size:13px;font-weight:650;}
+#pause-tabs button[aria-pressed=true] {border-color:var(--gold);color:var(--gold);}
+#pause-menu .pause-grid {grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px;gap:8px 14px;}
+#pause-menu .menu-row,#pause-menu label {display:flex;gap:6px;align-items:center;min-height:44px;min-width:0;font-size:13px;touch-action:pan-y;}
+#pause-menu .menu-row {border-radius:5px;padding:8px 10px;}
+#pause-menu .menu-row:has(svg) {justify-content:flex-start;gap:9px;}
+#pause-menu svg {width:18px;height:18px;color:var(--aqua);flex:none;}
+#pause-menu label {flex-direction:column;align-items:flex-start;font-size:12px;color:var(--muted);}
+#pause-menu :is(select,input) {font:inherit;color:var(--ink);padding:6px;min-height:38px;width:100%;border:1px solid var(--line);border-radius:4px;background:#152f45;accent-color:var(--aqua);}
+#pause-menu :disabled {opacity:.55;cursor:default;}
+#pause-menu #reminders-panel label {flex-direction:row;align-items:center;justify-content:space-between;color:var(--ink);}
+#pause-menu input[type=checkbox] {width:21px;height:21px;}
+#pause-menu .map-credit,#alert-status,#gift-list {grid-column:1/-1;margin:4px 0;font-size:11px;}
+#gift-list {display:flex;flex-wrap:wrap;gap:9px 15px;}
+#gift-list span {display:flex;align-items:center;gap:4px;}
+#gift-list .collected {color:var(--aqua);}
+#reminder-prompt {position:absolute;z-index:10;top:25%;left:50%;transform:translateX(-50%);max-width:50%;background:#112c3e;border:1px solid var(--line);padding:14px;display:grid;gap:6px;border-radius:6px;font-size:13px;}
+#reminder-prompt span {font-size:12px;color:var(--muted);}
+#reminder-prompt div {display:flex;gap:8px;}
+#reminder-prompt button {border:1px solid var(--line);background:none;cursor:pointer;min-height:40px;padding:6px 10px;border-radius:5px;}
+#reminder-prompt #allow-alerts {background:var(--gold);color:#13253a;}
+.letter-card {width:min(620px,96vw);border-radius:5px;transform:none;background:#fff3d9;}
+.letter-card h2 {font-size:22px;color:#8c3450;}
+.letter-card p {max-width:none;white-space:pre-line;font-size:15px;margin-top:14px;}
+.letter-button {font-size:14px;min-height:44px;border-radius:4px;}
+#memories {display:flex;gap:7px;margin-top:15px;align-items:center;}
+#memories label {display:grid;width:108px;height:72px;border:1px dashed #8a6a50;place-items:center;cursor:pointer;position:relative;}
+#memories img {position:absolute;width:100%;height:100%;object-fit:cover;}
+#memories button {background:none;border:none;cursor:pointer;}
+#memories button svg {width:16px;}
+@media (max-height:410px){#pause-menu .modal{padding:10px 16px;}#pause-tabs{margin-top:3px;}#pause-menu .pause-grid{gap:6px 12px;margin-top:8px;}}
+@media (max-width:490px){#pause-menu .pause-grid{grid-template-columns:1fr;}#pause-tabs button{font-size:11px;}}

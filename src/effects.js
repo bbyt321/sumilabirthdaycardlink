@@ -1,5 +1,19 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {pastels,TAU} from './festival-art.js';
+
+function outline(text) {
+  const canvas=document.createElement('canvas');canvas.width=180;canvas.height=84;
+  const ctx=canvas.getContext('2d');
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 75px sans-serif';
+  ctx.fillText(text,90,46,166);
+  const pixels=ctx.getImageData(0,0,180,84).data, dots=[];
+  for(let y=1;y<83;y+=2)for(let x=1;x<179;x+=2){
+    const i=(y*180+x)*4+3;
+    if(pixels[i]>100 && (pixels[i-4]<100||pixels[i+4]<100||pixels[i-720]<100||pixels[i+720]<100))dots.push([(x-90)/72,(42-y)/72]);
+  }
+  return dots;
+}
 
 // Actors keep their animated joints. Pack their rigid pieces into one vertex-coloured draw.
 const actorPaint = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.76,side:THREE.DoubleSide});
@@ -43,7 +57,10 @@ export function contact(scene) {
 
 export class Effects {
   constructor(scene) {
-    this.pool=Array.from({length:256},()=>({position:new THREE.Vector3(),velocity:new THREE.Vector3(),color:new THREE.Color(),life:0}));
+    this.pool=Array.from({length:768},()=>({position:new THREE.Vector3(),velocity:new THREE.Vector3(),color:new THREE.Color(),life:0}));
+    this.throws=Array.from({length:6},(_,i)=>new THREE.Vector3(.35*Math.sin(i*TAU/6),0,.35*Math.cos(i*TAU/6)));
+    this.shapes=['S','♥','1.16','★'].map(outline);
+    this.origin=new THREE.Vector3();
     this.next=0;
     this.matrix=new THREE.Matrix4();
     this.mesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshBasicMaterial(),this.pool.length);
@@ -53,12 +70,43 @@ export class Effects {
     this.wave=new THREE.Mesh(new THREE.TorusGeometry(1,.023,5,48), new THREE.MeshBasicMaterial({transparent:true,depthWrite:false}));
     this.wave.rotation.x=-Math.PI/2;
     this.wave.visible=false;
-    scene.add(this.mesh,this.wave);
+    const flakes=new Float32Array(320*3);
+    for(let i=0;i<flakes.length;i++)flakes[i]=(Math.random()-.5)*28;
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(flakes,3));
+    this.snow=new THREE.Points(geo,new THREE.PointsMaterial({color:0xfffaff,size:.084,transparent:true,opacity:.83,depthWrite:false}));
+    this.snow.visible=false;this.snow.frustumCulled=false;
+    scene.add(this.mesh,this.wave,this.snow);
+  }
+
+  confetti(p,n,rain=false) {
+    for(let i=0;i<n;i++)this.emit(p,pastels[i%5],1,2.2,rain?'rain':'confetti');
+  }
+
+  firework(camera,yaw,colors,shape=-1,side=0) {
+    const p=camera.position, s=Math.sin(yaw),c=Math.cos(yaw);
+    const o=this.origin.set(p.x-49*s+side*c,p.y+10+Math.random()*3,p.z-49*c-side*s);
+    const dots=this.shapes[shape];
+    const n=dots?Math.min(145,dots.length):76;
+    for(let i=0;i<n;i++){
+      const item=this.pool[this.next++%this.pool.length];
+      const a=TAU*i/n, r=Math.random()*7+4;
+      const dot=dots?.[Math.floor(i*dots.length/n)];
+      const x=dot?dot[0]*15:r*Math.sin(a), y=dot?dot[1]*15:r*Math.cos(a);
+      const depth=(Math.random()-.5)*(dot?.85:12);
+      item.position.copy(o);item.velocity.set(x*c+s*depth,y+2,depth*c-x*s);
+      item.color.setHex(colors[i%colors.length]);item.type='firework';
+      item.size=dot?.305:.23+Math.random()*.24;item.life=2.4;item.gravity=1.85;
+    }
+  }
+
+  clearSeason(){
+    for(const p of this.pool)if(p.type==='rain'||p.type==='confetti'||p.type==='firework')p.life=0;
+    this.snow.visible=false;
   }
 
   shock(p,color,radius) {
     this.wave.visible=true;
-    this.wave.position.set(p.x,.13,p.z);
+    this.wave.position.set(p.x,Math.max(.13,p.y+.13),p.z);
     this.wave.material.color.setHex(color);
     this.radius=radius;
     this.life=.46;
@@ -77,11 +125,12 @@ export class Effects {
       item.size=.055+Math.random()*.075;
       item.gravity=12;
       item.velocity.set(Math.cos(a)*speed,Math.random()*4+1.3,Math.sin(a)*speed);
-      if(type==='firework') {
-        item.velocity.set(Math.cos(a)*speed,Math.sin(a)*speed,(Math.random()-.5)*radius);
-        item.gravity=4.2;
-        item.size=.45;
-        item.life=2.6;
+      if(type==='rain'||type==='confetti') {
+        const rain=type==='rain';
+        item.position.y+=rain?5:1.84;
+        if(rain){item.position.x+=Math.random()*20-10;item.position.z+=Math.random()*20-10;}
+        item.velocity.set(Math.random()*4-2,rain?-1:Math.random()*3,Math.random()*4-2);
+        item.gravity=rain?.49:3.3;item.life=rain?3.8:2;item.size=.064;
       } else if(type==='cucumber') {
         item.position.y+=1.2;
         item.velocity.copy(direction).multiplyScalar(14).y=4.5;
@@ -98,6 +147,16 @@ export class Effects {
   }
 
   update(dt,game) {
+    if(this.snow.visible){
+      this.snow.position.copy(game.camera.position);
+      const pos=this.snow.geometry.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        const y=pos.getY(i)-dt*(1.45+i%7*.14);
+        pos.setY(i,y<-14?14:y);
+        pos.setX(i,pos.getX(i)+dt*.31*Math.sin(i+game.time));
+      }
+      pos.needsUpdate=true;
+    }
     if(this.wave.visible) {
       this.life-=dt;
       this.wave.visible=this.life>0;
@@ -109,10 +168,11 @@ export class Effects {
       if(item.life<=0) continue;
       item.life-=dt;
       const p=item.position;
+      if(item.type==='firework')item.velocity.multiplyScalar(Math.exp(-.82*dt));
       item.velocity.y-=item.gravity*dt;
       p.addScaledVector(item.velocity,dt);
       const cuke=item.type==='cucumber';
-      if(cuke && !item.hit) {
+      if(cuke && !item.hit && !game.festivals.celebrating) {
         if(p.y<.16) {p.y=.16;item.velocity.multiplyScalar(.7);item.velocity.y*=-.3;}
         for(const {position:q,userData:data} of game.kappas) {
           if((p.x-q.x)**2+(p.z-q.z)**2>=100) continue;
@@ -126,7 +186,8 @@ export class Effects {
         }
       }
       const s=item.size*THREE.MathUtils.clamp(item.life*3,0,1);
-      this.matrix.makeScale(cuke?2*s:s,s,s).setPosition(p);
+      const flat=item.type==='rain'||item.type==='confetti';
+      this.matrix.makeScale(cuke||flat?2*s:s,flat?s*.23:s,s).setPosition(p);
       this.mesh.setMatrixAt(count,this.matrix);
       this.mesh.setColorAt(count++,item.color);
     }

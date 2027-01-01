@@ -6,6 +6,11 @@ import { loadCompanions, animateCompanion } from './companions.js';
 import { batchActor, Effects, contact } from './effects.js';
 import { prepareControls, drawMap, bindChart } from './hud.js';
 import { AppUpdates } from './app-updates.js';
+import { collection,names,wardrobe } from './collection.js';
+import { Festivals } from './festivals.js';
+import { cakeIsland } from './scenery.js';
+import { bindFestivals,photoMode } from './panel.js';
+import { bindReminders } from './reminders.js';
 import './style.css';
 
 const TAU = Math.PI * 2;
@@ -24,7 +29,6 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const lerp = (a, b, t) => a + (b - a) * t;
 const damp = (a, b, lambda, dt) => lerp(a, b, 1 - Math.exp(-lambda * dt));
 const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const pick = (array) => array[Math.floor(Math.random() * array.length)];
 const formatStars = (level) => Array.from({ length: 5 }, (_, index) => `<span class="${index < level ? 'active' : ''}">★</span>`).join('');
 
 function material(color, options = {}) {
@@ -116,8 +120,34 @@ class AudioDirector {
   chirp() { this.tone(860, 0.08, 'triangle', 0.09); this.tone(560, 0.12, 'triangle', 0.08, 0.07); }
   firework() { this.tone(360, 0.14, 'triangle', 0.08); this.tone(740, 0.26, 'sine', 0.07, 0.08); }
 
-  birthday() {
-    [392, 392, 440, 392, 523, 494, 392, 392, 440, 392, 587, 523].forEach((note, index) => this.tone(note, 0.24, 'sine', 0.08, index * 0.26));
+  birthday(short=false) {
+    // M. J. Hill, Good-Morning to All, Song Stories for the Kindergarten (1893).
+    const bells=[0,0,2,0,5,4,0,0,2,0,7,5,0,0,12,9,5,4,2,10,10,9,5,7,5];
+    const beats=[.75,.25,1,1,1,2,.75,.25,1,1,1,2,.75,.25,1,1,1,1,1,.75,.25,1,1,1,2];
+    let at=0;
+    for(let i=0;i<(short?6:bells.length);i++){
+      const hz=784*2**(bells[i]/12);
+      this.tone(hz,.84,'sine',.16,at);this.tone(hz*2.01,.29,'sine',.038,at);
+      at+=beats[i]*.46;
+    }
+  }
+
+  ferryHorns(){
+    for(const at of [0,1.12,2.3])for(const hz of [146,220,293])this.tone(hz,1.24,'sawtooth',.076,at);
+  }
+
+  drum(strong){
+    this.tone(strong?86:112,.24,'sine',.49);this.tone(179,.078,'triangle',.16);
+  }
+
+  showBeat(i){
+    const root=[110,146.83,130.81,164.81,98,130.81,146.83,123.47][Math.floor(i/4)%8];
+    if(i%4===0){
+      for(const ratio of [1,2,3,4.5])this.tone(root*ratio,2.38,'triangle',.11);
+    }
+    this.drum(i%4===0);
+    this.tone(root*[4,6,5,3,6,4,9,5][i%8],.65,'sine',.14);
+    this.tone(root*(i%3===0?8:6),.24,'triangle',.067,.25);
   }
 }
 
@@ -154,8 +184,11 @@ function createKappa(position, role = 'land') {
   beacon.position.set(0.48, 3.05, -0.08);
   group.add(beacon);
   group.userData = { role, shore: position.z >= 0 ? 1 : -1, dizzy: 0, distracted: 0, distractTarget: null, baseY: 0, beacon, dishWater, speed: role === 'sea' ? 5.5 : 4.2 };
+  const rest=new THREE.Group(),arms=new THREE.Group();
   for(const sign of [-1,1]) {
-    group.add(sphere(.25,skin,[.76,1.67,.9],sign*.56,1.55,0));
+    rest.add(sphere(.25,skin,[.76,1.67,.9],sign*.56,1.55,0));
+    const arm=sphere(.24,skin,[.84,.94,1.92],sign*.37,1.73,-.6);
+    arm.rotation.y=sign*.4;arms.add(arm);
     group.add(sphere(.24,skin,[.94,.56,1.45],sign*.28,.31,-.11));
   }
   if(role==='sea') {
@@ -163,6 +196,8 @@ function createKappa(position, role = 'land') {
     group.add(box(2.2,.12,4.45,hiVis,0,.26,0));
     group.add(box(1.85,.43,1.18,material(0x71bed4),0,.66,-1.11));
   }
+  group.add(batchActor(rest),arms);
+  Object.assign(group.userData,{rest,arms,nextThrow:0});
   group.scale.setScalar(.72);
   return batchActor(group,[beacon,dishWater]);
 }
@@ -317,22 +352,6 @@ function createGift(position, index) {
   return group;
 }
 
-function createCake() {
-  const group = new THREE.Group();
-  group.position.set(0, 0, 0);
-  group.visible = false;
-  group.add(cylinder(3.7, 3.7, 1.5, material(0xf2d9c1, { roughness: 0.88 }), 0, 0.75, 0, 32));
-  group.add(cylinder(3.1, 3.1, 1.1, material(0xe69f8f, { roughness: 0.86 }), 0, 1.95, 0, 32));
-  group.add(cylinder(2.5, 2.5, 0.9, material(0xf5c76f, { roughness: 0.86 }), 0, 2.95, 0, 32));
-  for (let index = 0; index < 7; index += 1) {
-    const candle = cylinder(0.12, 0.12, 1.4, material(0xf4f7f2), (index - 3) * 0.55, 4.05, 0, 8);
-    group.add(candle);
-    const flame = sphere(0.16, basicMaterial(0xffd26e), [0.75, 1.3, 0.75], (index - 3) * 0.55, 4.85, 0);
-    group.add(flame);
-  }
-  return group;
-}
-
 class HarbourGame {
   constructor() {
     this.canvas = document.querySelector('#game-canvas');
@@ -356,6 +375,7 @@ class HarbourGame {
     this.desired = new THREE.Vector3();
     this.velocity = new THREE.Vector3();
     this.patrolDirection = new THREE.Vector3();
+    this.actionOrigin = new THREE.Vector3();
     this.frame = this.animate.bind(this);
     this.pixelCap=1.25;
     this.frames=0;
@@ -395,17 +415,18 @@ class HarbourGame {
   loadState() {
     try {
       const parsed = JSON.parse(localStorage.getItem('vhc-save') || '{}');
+      const inventory=collection(parsed);
       return {
         character: parsed.character === 'shark' ? 'shark' : 'dog',
         wanted: clamp(Number(parsed.wanted) || 0, 0, 5),
-        missions: Array.isArray(parsed.missions) ? parsed.missions : [false, false, false, false],
-        giftProgress: Number(parsed.giftProgress) || 0,
+        missions: [0,1,2].map(i=>!!parsed.missions?.[i]).concat(inventory.giftIds.length===GAME_CONFIG.gifts.length),
+        ...inventory,
         rallyProgress: Number(parsed.rallyProgress) || 0,
         finale: Boolean(parsed.finale),
         theme: parsed.theme in THEME_COLORS ? parsed.theme : this.theme
       };
     } catch {
-      return { character: 'dog', wanted: 0, missions: [false, false, false, false], giftProgress: 0, rallyProgress: 0, finale: false, theme: this.theme };
+      return { character: 'dog', wanted: 0, missions: [false, false, false, false], ...collection(), rallyProgress: 0, finale: false, theme: this.theme };
     }
   }
 
@@ -415,9 +436,11 @@ class HarbourGame {
       wanted: this.state.wanted,
       missions: this.state.missions,
       giftProgress: this.state.giftProgress,
+      giftIds:this.state.giftIds,unlocked:this.state.unlocked,equipped:this.state.equipped,
+      eggMask:this.state.eggMask,eggYear:this.state.eggYear,treats:this.state.treats,
       rallyProgress: this.state.rallyProgress,
       finale: this.state.finale,
-      theme: this.theme
+      theme: this.festivals?.beforeNight??this.theme
     }));
   }
 
@@ -426,7 +449,7 @@ class HarbourGame {
       { key: 'ferry', title: 'Star Ferry Heist', description: 'Reach Tsim Sha Tsui by water or boat.', position: point(places.ferry) },
       { key: 'cake', title: 'Central Cake Rescue', description: 'Grab the glowing cake topper at Central.', position: point(places.cake) },
       { key: 'rally', title: 'Avenue of Stars Bork Rally', description: 'Bork at five harbour lanterns.', position: point(places.rally[0]) },
-      { key: 'gifts', title: 'Harbour Gift Hunt', description: 'Collect the wrapped birthday gifts.', position: point(places.gifts[0]) }
+      { key: 'gifts', title: 'Harbour Gift Hunt', description: 'Collect the wrapped birthday gifts.', position: point(GAME_CONFIG.gifts[0].at) }
     ];
   }
 
@@ -495,10 +518,7 @@ class HarbourGame {
 
     this.setLoadProgress(72, 'Lighting mission markers');
     this.createMarkers();
-    this.cake = batchActor(createCake());
-    this.cake.position.set(-452,0,-30);
-    this.cake.visible = this.state.finale;
-    this.scene.add(this.cake);
+    this.cake=cakeIsland(this.scene);
     const ferry = createFerry('Star Ferry');
     ferry.scale.setScalar(1.62);
     this.scene.add(ferry);
@@ -517,7 +537,10 @@ class HarbourGame {
 
     this.setLoadProgress(84, 'Compiling local shaders');
     this.applyTheme(this.theme);
+    this.festivals=new Festivals(this);
     this.bindUI();
+    bindFestivals(this);
+    bindReminders((festival,title)=>this.festivals.notify(festival,title));
     bindChart(this,layout);
     this.bindCamera();
     this.updateCamera(1);
@@ -541,7 +564,7 @@ class HarbourGame {
       createMarker(this.missionData[0].position, 'Tsim Sha Tsui'),
       createMarker(this.missionData[1].position, 'Central'),
       ...places.rally.map((p,index)=>createMarker(point(p),`BORK ${index+1}`,0x83e5d4,.85)),
-      ...places.gifts.map((p,i)=>createGift(point(p),i))
+      ...GAME_CONFIG.gifts.map(({at},i)=>createGift(point(at),i))
     ];
     missionMarkers.forEach((marker) => {
       this.markers.push(marker);
@@ -551,10 +574,10 @@ class HarbourGame {
     this.ferryMarker = this.markers[0];
     this.cakeMarker = this.markers[1];
     this.gifts = this.markers.slice(7);
-    this.giftBuoy = this.gifts.at(-1);
+    this.giftBuoy = this.gifts[2];
     this.gifts.forEach(gift=>batchActor(gift));
     this.rallyMarkers.forEach((marker, index) => { marker.visible = !this.state.missions[2] && index >= this.state.rallyProgress; });
-    this.gifts.forEach((gift, index) => { gift.visible = !this.state.missions[3] && index >= this.state.giftProgress; });
+    this.gifts.forEach((gift, index) => { gift.visible = !this.state.giftIds.includes(GAME_CONFIG.gifts[index].id); });
     this.ferryMarker.visible = !this.state.missions[0];
     this.cakeMarker.visible = !this.state.missions[1];
   }
@@ -563,7 +586,9 @@ class HarbourGame {
     window.addEventListener('resize', () => this.onResize());
     document.querySelector('#switch-button').addEventListener('click', () => this.switchCharacter());
     document.querySelector('#theme-button').addEventListener('click', () => this.cycleTheme());
-    document.querySelector('#photo-button').addEventListener('click', () => document.body.classList.toggle('photo-mode'));
+    document.querySelector('#photo-button').addEventListener('click', () => photoMode(this,true));
+    document.addEventListener('pointerdown',()=>this.audio.ensure(),{once:true});
+    document.addEventListener('keydown',()=>this.audio.ensure(),{once:true});
     document.querySelector('#pause-button').addEventListener('click', () => this.toggleModal('pause-menu', true));
     document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => this.toggleModal(button.dataset.close, false)));
     document.querySelector('#graphics-button').addEventListener('click', () => {
@@ -587,13 +612,14 @@ class HarbourGame {
     });
     window.addEventListener('keydown', (event) => {
       if (event.key.toLowerCase() === 'escape') {
+        if(document.body.classList.contains('photo-mode'))return photoMode(this,false);
         const menu=document.querySelector('#update-modal:not(.hidden)') || document.querySelector('.modal-shell:not(.hidden)');
         this.toggleModal(menu?.id||'pause-menu');
       }
     });
     document.addEventListener('visibilitychange',()=>{
       if(document.hidden){this.input.reset();this.saveState();}
-      else {this.clock.getDelta(); this.onResize(); this.updates.check();}
+      else {this.clock.getDelta(); this.onResize();this.festivals.refresh(); this.updates.check();}
     });
     this.canvas.addEventListener('webglcontextlost',event=>event.preventDefault());
     this.canvas.addEventListener('webglcontextrestored',()=>location.reload());
@@ -601,7 +627,7 @@ class HarbourGame {
 
   bindCamera() {
     this.canvas.addEventListener('pointerdown', (event) => {
-      if (event.pointerType === 'touch') return;
+      if (event.pointerType === 'touch'&&!document.body.classList.contains('photo-mode')) return;
       this.cameraDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
       this.canvas.setPointerCapture(event.pointerId);
     });
@@ -622,6 +648,8 @@ class HarbourGame {
     const element = document.querySelector(`#${id}`);
     if (!element) return;
     const visible = force ?? element.classList.contains('hidden');
+    if(id==='pause-menu'&&visible)this.refreshPanel();
+    if(id==='letter-modal'&&!visible)this.festivals.dismissLetter();
     element.classList.toggle('hidden', !visible);
     element.setAttribute('aria-hidden', String(!visible));
     if (id === 'update-modal') {
@@ -700,7 +728,7 @@ class HarbourGame {
     this.player.userData.actionCooldown = 0.55;
     this.effects.emit(this.player.position, this.state.character === 'dog' ? 0xf4f0de : 0x83e5d4, 16, 2.5);
     this.audio.splash();
-    this.showToast(this.state.character === 'dog' ? 'Pomeranian deployed' : 'BLÅHAJ deployed');
+    this.showToast(names[this.state.character]);
     this.saveState();
     this.updateHud();
   }
@@ -709,7 +737,7 @@ class HarbourGame {
     if (this.player.userData.actionCooldown > 0) return;
     if (this.player.userData.mounted) { this.audio.horn(); return; }
     const isDog = this.state.character === 'dog';
-    const origin = this.player.position.clone();
+    const origin = this.actionOrigin.copy(this.player.position);
     origin.y += 0.8;
     this.player.userData.actionCooldown = isDog ? 0.9 : 1.15;
     this.effects.emit(origin, isDog ? 0xf8eee0 : 0x8bd9e4, 22, isDog ? 4.5 : 5.5);
@@ -717,7 +745,7 @@ class HarbourGame {
     if (isDog) this.audio.bark(); else this.audio.splash();
     let impacted = false;
     this.kappas.forEach((kappa) => {
-      if (flatDistance(this.player.position, kappa.position) < 18) {
+      if (!this.festivals.celebrating && flatDistance(this.player.position, kappa.position) < 18) {
         kappa.userData.dizzy = 2.6;
         kappa.userData.dishWater.visible = false;
         kappa.userData.distracted = 0;
@@ -727,6 +755,7 @@ class HarbourGame {
       }
     });
     if (impacted) this.showToast(isDog ? 'Bork shockwave soaked a Kappa' : 'Tail slap sent a Kappa boat sideways');
+    this.festivals.hunt?.crack(isDog?15:18);
     if (isDog && !this.state.missions[2]) {
       const marker = this.rallyMarkers[this.state.rallyProgress];
       if (marker && flatDistance(this.player.position, marker.position) < 18) {
@@ -782,7 +811,8 @@ class HarbourGame {
   }
 
   jump() {
-    const inSea = isWater(this.player.position.x, this.player.position.z);
+    const {x,z}=this.player.position;
+    const inSea = isWater(x,z)&&this.festivals.floor(x,z)===null;
     const jumpLimit = this.state.character === 'dog' && !inSea ? 2 : 1;
     if (this.player.userData.jumpCount >= jumpLimit) return;
     this.player.userData.jumpCount += 1;
@@ -810,7 +840,6 @@ class HarbourGame {
     if (index === 1) this.cakeMarker.visible = false;
     if (index === 2) this.rallyMarkers.forEach((marker) => { marker.visible = false; });
     if (index === 3) this.gifts.forEach((gift) => { gift.visible = false; });
-    if (this.state.missions.every(Boolean)) this.startFinale();
     this.saveState();
     this.updateHud();
   }
@@ -820,48 +849,41 @@ class HarbourGame {
     if (!this.state.missions[0] && flatDistance(position, this.ferryMarker.position) < 18 && (this.state.character === 'shark' || this.player.userData.mounted?.userData.isBoat) && isWater(position.x,position.z)) this.completeMission(0);
     if (!this.state.missions[1] && !this.player.userData.mounted && this.state.character === 'dog' && flatDistance(position, this.cakeMarker.position) < 5) this.completeMission(1);
     if (!this.state.missions[3]) {
-      const gift = this.gifts[this.state.giftProgress];
-      if (gift && flatDistance(position, gift.position) < 8) {
+      const gift = this.gifts.find(g=>g.visible&&flatDistance(position,g.position)<5);
+      if (gift && !document.body.classList.contains('photo-mode')) {
+        const item=GAME_CONFIG.gifts[gift.userData.index];
         gift.visible = false;
-        this.state.giftProgress += 1;
-        this.showToast(`Gift found ${this.state.giftProgress} / 5`);
+        this.state.giftIds.push(item.id);
+        this.state.giftProgress=this.state.giftIds.length;
+        if(!this.state.unlocked.includes(item.unlock))this.state.unlocked.push(item.unlock);
+        document.querySelector('#gift-title').textContent=item.title;
+        document.querySelector('#gift-message').textContent=item.message;
+        document.querySelector('#gift-unlock').textContent=`${wardrobe[item.unlock]} · ${this.state.giftProgress} / 5`;
+        this.effects.confetti(position,28);this.audio.chirp();
+        this.toggleModal('gift-modal',true);
         if (this.state.giftProgress >= this.gifts.length) this.completeMission(3);
+        this.cake.visible=this.festivals.cakeAvailable;
         this.saveState();
       }
     }
   }
 
-  startFinale() {
-    if (this.state.finale) return;
-    this.state.finale = true;
-    this.cake.visible = true;
-    this.showToast('Birthday finale unlocked over Victoria Harbour');
-    this.audio.birthday();
-    for (let index = 0; index < 5; index += 1) window.setTimeout(() => this.launchFirework(), index * 480);
-    window.setTimeout(() => this.openLetter(), 3000);
-    this.saveState();
-  }
-
   openLetter() {
-    document.querySelector('#letter-title').textContent = `For ${GAME_CONFIG.playerName}`;
-    document.querySelector('#letter-message').textContent = GAME_CONFIG.birthdayMessage;
-    document.querySelector('#letter-notes').textContent = GAME_CONFIG.giftNotes;
+    const letter=GAME_CONFIG.letter;
+    document.querySelector('#letter-title').textContent = letter.title;
+    document.querySelector('#letter-date').textContent=letter.date;
+    document.querySelector('#letter-message').textContent = letter.paragraphs.join('\n\n');
+    document.querySelector('#letter-notes').textContent = letter.signature;
+    photoMode(this,false);
     this.toggleModal('letter-modal', true);
-  }
-
-  launchFirework() {
-    const p=this.player.position;
-    const angle=this.cameraYaw+(Math.random()-.5)*1.15;
-    const origin = new THREE.Vector3(p.x-43*Math.sin(angle),9+Math.random()*5,p.z-43*Math.cos(angle));
-    this.effects.emit(origin,pick([0xffbe4e,0x83e5d4,0xfd6459,0xf4f0de]),42,10,'firework');
-    this.audio.firework();
   }
 
   updatePlayer(dt) {
     const input = this.input.getMoveVector();
     const mounted = this.player.userData.mounted;
     const moveAmount = input.magnitude;
-    let inSea = isWater(this.player.position.x, this.player.position.z);
+    const p=this.player.position, data=this.player.userData;
+    let inSea = isWater(p.x,p.z)&&this.festivals.floor(p.x,p.z)===null;
     const isDog = this.state.character === 'dog';
     const currentResource = this.state.resource ?? 100;
     if(currentResource<=.01) this.recovering=true;
@@ -873,8 +895,9 @@ class HarbourGame {
     if (mounted) speed = mounted.userData.speed * (mounted.userData.isBoat ? 1.2 : 1);
     const wantsBoost = sprinting;
     if (wantsBoost) speed *= 1.55;
+    if(!mounted&&!isDog&&inSea&&this.festivals.race?.boostUntil>this.time)speed*=1.48;
     if (!mounted && isDog && inSea && this.player.userData.promptCooldown <= 0) {
-      this.showToast('Deep water · Swap to BLÅHAJ');
+      this.showToast('Deep water · Swap to Ikea shark');
       this.player.userData.promptCooldown = 5;
     }
     this.player.userData.promptCooldown -= dt;
@@ -883,7 +906,6 @@ class HarbourGame {
 
     const c=Math.cos(this.cameraYaw),s=Math.sin(this.cameraYaw);
     const dir=this.direction.set(input.x*c+input.y*s,0,input.y*c-input.x*s);
-    const p=this.player.position, data=this.player.userData;
     if (moveAmount>.05) {
       data.lastDirection.copy(dir).normalize();
       const rot=(mounted||this.player).rotation;
@@ -897,12 +919,13 @@ class HarbourGame {
     const WORLD=this.bounds;
     for(let i=0;i<slices;i++) {
       const x=clamp(p.x+dx/slices,WORLD.xMin,WORLD.xMax), z=clamp(p.z+dz/slices,WORLD.zMin,WORLD.zMax);
-      if(passable(x,p.z,data.vertical,mode)) p.x=x;
-      if(passable(p.x,z,data.vertical,mode)) p.z=z;
+      if(passable(x,p.z,data.vertical,mode)&&(!mounted||this.festivals.floor(x,p.z)===null)) p.x=x;
+      if(passable(p.x,z,data.vertical,mode)&&(!mounted||this.festivals.floor(p.x,z)===null)) p.z=z;
     }
-    const ground=groundAt(p.x,p.z);
+    const cake=this.festivals.floor(p.x,p.z);
+    const ground=cake??groundAt(p.x,p.z);
     if (mounted) mounted.position.set(p.x,ground,p.z);
-    inSea = isWater(p.x,p.z);
+    inSea = cake===null&&isWater(p.x,p.z);
     if(this.input.consume('jump') && !mounted) this.jump();
     if(inSea && moveAmount>.3 && this.time>this.wakeAt) {
       this.effects.emit(p,0xbceff5,5,2,'wake');
@@ -964,7 +987,6 @@ class HarbourGame {
       marker.position.y = marker.userData.baseY + Math.sin(this.time * 2 + marker.userData.phase) * 0.075;
       marker.rotation.y += dt * .7;
     });
-    if (this.cake.visible) this.cake.rotation.y += dt * 0.25;
   }
 
   updateKappas(dt) {
@@ -973,6 +995,15 @@ class HarbourGame {
       const distance = flatDistance(kappa.position,this.player.position);
       kappa.visible=distance<148;
       if(distance>180 && !data.dizzy && !data.distracted) return;
+      if(this.festivals.celebrating){
+        const clap=.5+.5*Math.sin(this.time*TAU*2);
+        kappa.position.y=(data.role==='sea'?-.26:groundAt(kappa.position.x,kappa.position.z))+.063*clap;
+        kappa.rotation.y=Math.atan2(kappa.position.x-this.player.position.x,kappa.position.z-this.player.position.z);
+        data.arms.children[0].position.x=-(.49-.32*clap);
+        data.arms.children[1].position.x=.49-.32*clap;
+        if(distance<45&&this.time>data.nextThrow){this.effects.confetti(kappa.position,9);data.nextThrow=this.time+1;}
+        return;
+      }
       if (data.dizzy > 0) {
         data.dizzy -= dt;
         kappa.rotation.z = Math.sin(this.time * 12) * 0.28;
@@ -992,7 +1023,10 @@ class HarbourGame {
         if (data.distracted <= 0) data.distractTarget = null;
       } else if (this.state.wanted > 0 && distance < 175) {
         direction.subVectors(this.player.position,kappa.position).setY(0).normalize().multiplyScalar(data.speed*(1+this.state.wanted*.08));
-        if (distance < 2.75 && this.player.userData.vertical < 0.8) this.catchPlayer();
+        if (distance < 2.75 && this.player.userData.vertical < 0.8) {
+          if(this.festivals.hunt)this.effects.confetti(kappa.position,24);
+          this.catchPlayer();
+        }
       } else {
         direction.set(Math.sin(this.time * .55+kappa.position.z)*.8,0,Math.cos(this.time*.46+kappa.position.x)*.55);
       }
@@ -1031,19 +1065,25 @@ class HarbourGame {
     }
     const count = this.state.missions.filter(Boolean).length;
     const nextIndex = this.state.missions.findIndex((complete) => !complete);
-    const objective = nextIndex < 0 ? 'Free-roam sandbox unlocked' : this.missionData[nextIndex].title;
-    if(this.lastCount!==count){
-      this.lastCount=count;
-      document.querySelector('#mission-count').textContent = `${count} / 4`;
+    const f=this.festivals;
+    const nextGift=this.gifts.find(g=>g.visible);
+    let objective=nextIndex<0?'Cake Island':this.missionData[nextIndex].title;
+    let progress=`${count} / 4`;
+    let target=[this.ferryMarker,this.cakeMarker,this.rallyMarkers?.[this.state.rallyProgress],nextGift][nextIndex];
+    if(f.target){
+      target={position:f.target,visible:true};objective=f.label;
+      if(f.hunt){objective='Easter Egg Hunt';progress=`${8-f.hunt.mesh.count} / 8`;}
+      else if(f.race){objective=f.race.gate?'Race east':'Dragon Boat Race';progress=`${f.race.gate} / 9`;}
+      else if(f.active==='nye')progress=f.clock.midnight>0?`${f.clock.midnight}s`:'00:00';
+      else progress='';
+    }else if(f.hunt){objective='Egg hunt complete';progress=`${this.state.treats} treats`;target=null;}
+    else if(this.cake.visible&&!this.state.finale){target=this.cake;objective='Cake Island';progress='';}
+    else if(this.state.finale&&nextIndex<0){objective='Sandbox Mode';progress='';}
+    if(this.lastObjective!==objective+progress){
+      this.lastObjective=objective+progress;
+      document.querySelector('#mission-count').textContent = progress;
       document.querySelector('#objective-text').textContent = objective;
     }
-    const targets = [
-      this.ferryMarker,
-      this.cakeMarker,
-      this.rallyMarkers?.[this.state.rallyProgress],
-      this.gifts?.[this.state.giftProgress]
-    ];
-    const target = nextIndex < 0 ? null : targets[nextIndex];
     const distanceElement = document.querySelector('#objective-distance');
     const arrowElement = document.querySelector('#objective-arrow');
     if (target?.visible) {
@@ -1054,7 +1094,6 @@ class HarbourGame {
       arrowElement.style.transform = `rotate(${Math.atan2(dx, -dz)+this.cameraYaw}rad)`;
     } else {
       distanceElement.textContent = 'Explore the harbour freely';
-      arrowElement.textContent = '✦';
       arrowElement.style.transform = 'none';
     }
   }
@@ -1098,6 +1137,7 @@ class HarbourGame {
     this.time += dt;
     this.updatePlayer(dt);
     this.updateWorld(dt);
+    this.festivals.update(dt);
     this.updateKappas(dt);
     this.effects.update(dt,this);
     this.updateCamera(dt);

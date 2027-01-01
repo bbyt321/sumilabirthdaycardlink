@@ -8,6 +8,8 @@ import kitUrl from '../assets/models/street_kit.glb?url';
 import noiseUrl from '../assets/models/ripples.webp?url';
 import layout from '../assets/models/layout.json';
 import { atmosphere } from './weather.js';
+import {facadeShow} from './illumination.js';
+import {district} from './districts.js';
 
 export {layout};
 import {indexMap,groundAt,streetSurface} from './districts.js';
@@ -20,6 +22,7 @@ export async function loadHarbour(scene) {
     new THREE.TextureLoader().loadAsync(noiseUrl),indexMap()
   ]);
   const weather = atmosphere(scene, noise);
+  const lights=facadeShow(scene,district.landmarks);
   const chunks=[];
   const mats = new Map();
   const facadeLight={value:new THREE.Color()}, clock={value:0}, ledPower={value:1};
@@ -32,7 +35,8 @@ export async function loadHarbour(scene) {
         original.emissiveMap.anisotropy=4;
         original.onBeforeCompile=s=>{
           s.uniforms.facadeLight=facadeLight;
-          s.fragmentShader='uniform vec3 facadeLight;\n'+s.fragmentShader
+          Object.assign(s.uniforms,lights.uniforms);
+          s.fragmentShader='uniform vec3 facadeLight; uniform float festivalPulse,festivalWarm;\n'+s.fragmentShader
             .replace('#include <roughnessmap_fragment>', `
               float pane=smoothstep(.016,.085,sampledDiffuseColor.b-sampledDiffuseColor.r);
               float roughnessFactor=mix(.82,.24,pane);
@@ -43,6 +47,9 @@ export async function loadHarbour(scene) {
               float grazing=1.-abs(dot(viewDir,normal));
               float above=clamp(-dot(viewDir,viewMatrix[1].xyz)*2.,0.,1.);
               totalEmissiveRadiance+=facadeLight*pane*(.035+.16*above+.29*grazing*grazing);
+              totalEmissiveRadiance*=mix(vec3(1.),vec3(1.38,.72,.38),festivalWarm);
+              float stripe=step(.79,fract(vMapUv.y*4.+festivalPulse*.5));
+              totalEmissiveRadiance+=festivalPulse*stripe*pane*mix(vec3(.1,.6,.9),vec3(1.,.15,.32),fract(vMapUv.x*2.));
             `);
         };
       }
@@ -53,7 +60,9 @@ export async function loadHarbour(scene) {
         screen.onBeforeCompile=s=>{
           s.uniforms.ledTime=clock;
           s.uniforms.ledPower=ledPower;
-          s.fragmentShader='uniform float ledTime,ledPower;\n'+s.fragmentShader.replace('#include <map_fragment>', `
+          Object.assign(s.uniforms,lights.uniforms);
+          s.vertexShader='varying vec3 wallPosition;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n wallPosition=position;');
+          s.fragmentShader='varying vec3 wallPosition; uniform sampler2D festivalMap; uniform float ledTime,ledPower,festivalMode,festivalScroll;\n'+s.fragmentShader.replace('#include <map_fragment>', `
             vec2 tile=floor(vMapUv*vec2(2.,4.));
             vec2 p=(fract(vMapUv*vec2(2.,4.))*vec2(768.,384.)-16.)/vec2(736.,352.);
             float t=ledTime*.18+dot(tile,vec2(.38,.67));
@@ -62,7 +71,16 @@ export async function loadHarbour(scene) {
             float sweep=1.-smoothstep(.01,.13,stripe);
             float closeUp=1.-smoothstep(.002,.012,fwidth(p.y));
             float lines=1.-closeUp*.25*step(.74,fract(p.y*148.));
-            if(tile.x==1. && tile.y==3.) {
+            bool tower=tile.x==1. && tile.y==3.;
+            bool museum=tile.x==0. && tile.y==0.;
+            bool east=wallPosition.x>690. && wallPosition.z< -720.;
+            if((festivalMode==3. && east) || ((tower||museum) && festivalMode>0. && festivalMode<3.)){
+              vec2 uv=vec2(p.x,1.-p.y);
+              if(tower)uv=vec2(1.-p.y,1.-p.x);
+              if(festivalMode==1.)uv.x=fract(uv.x*.58+festivalScroll);
+              ink=texture2D(festivalMap,uv).rgb;
+              if(festivalMode==2.)ink*=1.1+.38*sin(ledTime*6.283);
+            }else if(tower) {
               // Leave the tower windows and structural ribs visible behind the ribbons.
               float wave=p.y+.13*sin(6.28*(p.x*.5+t))-.48-.30*sin(t*3.);
               float band=1.-smoothstep(.01,.24,abs(wave));
@@ -145,6 +163,8 @@ export async function loadHarbour(scene) {
   }
   let lastX=Infinity,lastZ=Infinity,lastDetail;
   return {
+    festival(state,time){lights.message(state,time);weather.festival(state.festival);},
+    show(time,beat,twilight){lights.update(time,beat);weather.twilight(twilight);},
     setTheme(theme,palette) {
       weather.setTheme(theme,palette);
       const night=theme==='night', golden=theme==='sunset';

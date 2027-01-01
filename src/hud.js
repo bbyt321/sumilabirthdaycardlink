@@ -1,5 +1,7 @@
 import {createElement,Camera,Pause,Sunset,Sun,Moon,PawPrint,ArrowBigUp,Repeat2,CarFront,Bean,Dog,Fish,Waves,ArrowUp,LogOut,Volume2,Ship,MapPin,X} from 'lucide';
 import {district,isWater} from './districts.js';
+import {names} from './collection.js';
+import {eggs} from './activities.js';
 
 export function prepareControls() {
   const find = name=>document.querySelector(name);
@@ -28,14 +30,14 @@ export function prepareControls() {
   return {
     theme(key){icon(find('#theme-button'),{day:Sun,night:Moon,sunset:Sunset}[key],'Cycle time of day');},
     status(dog,ride,value){
-      const key=ride?.type||(dog?'Pomeranian':'BLÅHAJ');
+      const key=ride?.type||(dog?names.dog:names.shark);
       if(key!==mode){
         mode=key;
         icon(avatar,ride?(ride.isBoat?Ship:CarFront):dog?Dog:Fish);
         avatar.className='character-avatar '+(dog?'dog-avatar':'shark-avatar');
-        find('#character-name').textContent=key.toUpperCase().replace('-',' ');
+        find('#character-name').textContent=ride?key.toUpperCase().replace('-',' '):key;
         find('#resource-label').textContent=dog&&!ride?'Stamina':'Boost';
-        button('action',ride?Volume2:dog?PawPrint:Waves,ride?'Honk':dog?'Bork':'Splash');
+        button('action',ride?Volume2:dog?PawPrint:Waves,ride?'Honk':dog?'Bork':'Tail Slap');
         button('ride',ride?LogOut:CarFront,ride?'Exit':'Ride');
         action('jump').disabled=Boolean(ride);
       }
@@ -74,6 +76,13 @@ export function drawMap(game,layout) {
   for(const item of game.boats)point(item,'#b2f6ff',4);
   for(const item of game.kappas)point(item,'#f76646',5);
   for(const item of game.markers)if(item.visible)point(item,'#ffca46',7);
+  if(game.cake.visible)point(game.cake,'#ff89c4',9);
+  const destination=game.festivals.target;
+  if(destination){
+    const dx=destination.x-player.x,dz=destination.z-player.z;
+    const k=Math.min(1,94/(Math.hypot(dx,dz)*scale));
+    point({position:{x:player.x+k*dx,z:player.z+k*dz}},'#ff73c4',11);
+  }
   ctx.restore();
   ctx.save();
   ctx.translate(110,110);
@@ -127,6 +136,10 @@ export function bindChart(game,layout){
       ctx.lineWidth=4/scale;ctx.strokeStyle='#122e3b';ctx.stroke();
     }
     for(const marker of game.markers)if(marker.visible)dot(marker.position.x,marker.position.z,'#ffc150',10);
+    if(game.cake.visible)dot(game.cake.position.x,game.cake.position.z,'#ff89c4',17);
+    if(game.festivals.hunt)for(const egg of eggs)if(!(game.state.eggMask&(1<<egg.index)))dot(egg.x,egg.z,'#f7afea',8);
+    const target=game.festivals.target;
+    if(target)dot(target.x,target.z,'#ff73c4',15);
     ctx.font=`bold ${28/scale}px sans-serif`;ctx.lineWidth=8/scale;ctx.lineJoin='round';
     for(const [i,[name,x,z]] of stations.entries()){
       dot(x,z,'#58dfcd',10);

@@ -24,13 +24,13 @@ def maps():
     # Groups of tapered guard hairs share a narrow soft undercoat at the root.
     hair=Image.new('RGBA',(512,512),(246,241,230,0))
     draw=ImageDraw.Draw(hair)
-    for _ in range(1600):
-        x=rng.normal(256,107)
-        y=int(486-448*rng.uniform(.42,1)*max(.2,1-abs(x-256)/480))
+    for _ in range(940):
+        x=rng.normal(256,97)
+        y=int(500-476*rng.uniform(.47,1)*max(.2,1-abs(x-256)/640))
         tone=int(rng.integers(212,257))
         dx=rng.normal(0,15)
         def strand(t):return (256+(x-256)*(1-.39*t)+dx*t**2+sin(t*5)*9,512+(y-512)*t)
-        draw.line([strand(t/8) for t in range(9)],fill=(tone,tone-2,tone-7,255),width=int(rng.integers(2,7)))
+        draw.line([strand(t/8) for t in range(9)],fill=(tone,tone-2,tone-5,255),width=int(rng.integers(1,4)))
     hair.save(OUT/'plume.png')
     y,x=np.indices((512,512))
     weave=np.cos((x+y)*pi/2)*3+np.cos((x-y)*pi/2)*4+rng.normal(0,5,x.shape)
@@ -115,9 +115,9 @@ class Model:
     def lock(self,base,normal,direction,width,length,bone,tint):
         n=V(normal).normalized();d=V(direction).normalized()
         tangent=n.cross(d).normalized()
-        root=V(base)-n*.009
+        root=V(base)-n*.006
         for i,t in enumerate((0,.5,1)):
-            mid=root+d*length*t+n*(.017*sin(t*pi*.84)+.014*t)
+            mid=root+d*length*t+n*(.011*sin(t*pi*.84)+.009*t)
             for side in [-1,1]:
                 k=self.vertex(mid+tangent*width*.5*side,tint if i<2 else 'fffefa',bone,((side+1)/2,t))
             if i:self.face((k-3,k-2,k,k-1),'Plume')
@@ -160,34 +160,44 @@ class Model:
 
 def dog():
     m=Model('Pomeranian')
-    white,ivory,shadow,ink='fffdf8','f6ecdd','decec2','231b20'
+    white,ivory,shadow,ink='fffefa','f5f2ea','d7ced1','231b20'
     m.joints.update(Head=((0,.29,.104),'Root'),Tail=((0,.239,-.148),'Root'),Jaw=((0,.303,.178),'Head'))
     m.loft([(0,.2,-.208,.027,.04),(0,.198,-.18,.078,.092),(0,.197,-.115,.098,.109),
             (0,.201,-.04,.09,.10),(0,.221,.05,.104,.121),(0,.228,.1,.115,.133),
             (0,.227,.147,.10,.111),(0,.238,.186,.064,.082),(0,.25,.202,.026,.04)],'z',18,
            lambda p,t:shadow if p.y<.14 else ivory if p.y<.23 else white,'Root')
-    m.loft([(0,.26,.13,.074,.074),(0,.295,.136,.107,.105),(0,.33,.136,.122,.111),
-            (0,.368,.133,.112,.103),(0,.406,.128,.092,.084),(0,.428,.122,.058,.056),(0,.437,.122,.021,.024)],'y',22,white,'Head')
+    m.loft([(0,.25,.13,.075,.074),(0,.28,.136,.109,.098),(0,.312,.136,.132,.112),
+            (0,.34,.134,.131,.112),(0,.372,.132,.119,.106),(0,.408,.127,.101,.089),
+            (0,.432,.124,.064,.064),(0,.445,.122,.024,.025)],'y',26,
+            lambda p,t:ivory if p.y<.319 else white,'Head')
+    # Dense down under the finer moving guard hairs.
+    m.oval((0,.231,.083),(.137,.131,.14),ivory,'Root',n=18,rows=9)
     # The nose bridge and cheek line taper together toward a rounded triangular nose.
     m.loft([(0,.331,.196,.076,.054),(0,.328,.232,.058,.041),(0,.331,.263,.041,.03),
             (0,.334,.282,.026,.022)],'z',14,ivory,'Head')
-    m.oval((0,.299,.245),(.041,.019,.033),ink,'Jaw','Detail')
-    m.oval((0,.291,.262),(.023,.009,.033),'dd717f','Jaw','Detail')
-    m.oval((0,.282,.279),(.021,.012,.018),'f28b96','Jaw','Detail')
+    m.oval((0,.299,.246),(.045,.021,.033),ink,'Jaw','Detail')
+    m.loft([(0,.294,.248,.018,.009),(0,.289,.27,.024,.011),(0,.279,.286,.022,.01),
+            (0,.275,.292,.015,.006),(0,.274,.294,.004,.002)],'z',14,'f47c92','Jaw','Detail')
+    m.oval((0,.287,.284),(.0014,.003,.009),'b24c65','Jaw','Detail',6,4)
     m.loft([(0,.326,.283,.009,.007),(0,.34,.286,.023,.014),(0,.349,.285,.019,.01)],'y',12,'211e21','Head','Gloss')
     for s in [-1,1]:
         m.oval((s*.011,.34,.298),(.005,.0035,.0023),'0c0b0d','Head','Detail',7,4)
-        m.oval((s*.021,.319,.26),(.03,.02,.022),white,'Head')
-        m.loft([(s*.067,.383,.118,.049,.04),(s*.081,.416,.115,.04,.028),
-                (s*.094,.462,.11,.021,.014),(s*.101,.489,.106,.003,.004)],'y',10,ivory,'Head')
-        m.loft([(s*.075,.404,.144,.025,.01),(s*.086,.425,.141,.021,.006),
-                (s*.097,.469,.119,.003,.003)],'y',8,'cd897c','Head','Detail')
-        pt=(s*.056,.364,.219)
-        m.oval(pt,(.022,.023,.015),'6b4e40','Head','Detail')
-        m.oval((s*.056,.364,.224),(.0195,.020,.015),'2e211c','Head','Gloss',12)
-        m.oval((s*.055,.366,.232),(.015,.016,.008),'111118','Head','Gloss')
-        m.oval((s*.055-.005,.373,.24),(.0044,.0045,.002),'ffffff','Head','Glint',7,4)
-        m.oval((s*.055+.006,.358,.24),(.0018,.0018,.001),'f9d9bc','Head','Glint',6,4)
+        m.oval((s*.021,.319,.26),(.031,.019,.022),white,'Head')
+        m.oval((s*.073,.319,.204),(.048,.041,.033),ivory,'Head',n=12)
+        m.loft([(s*.072,.381,.118,.05,.043),(s*.088,.419,.117,.044,.032),
+                (s*.104,.463,.112,.029,.018),(s*.112,.492,.109,.013,.009),
+                (s*.111,.5,.109,.004,.005)],'y',12,white,'Head')
+        m.loft([(s*.083,.403,.152,.026,.01),(s*.093,.432,.146,.024,.008),
+                (s*.109,.48,.123,.004,.004)],'y',9,'e5aaa2','Head','Detail')
+        pt=(s*.059,.364,.222)
+        m.oval(pt,(.025,.026,.016),'5a3c32','Head','Detail',14)
+        m.oval((s*.059,.364,.226),(.023,.024,.016),'442b22','Head','Gloss',16)
+        m.oval((s*.058,.367,.235),(.018,.019,.009),'17141b','Head','Gloss',14)
+        m.oval((s*.058-.006,.375,.243),(.0056,.0058,.0024),'ffffff','Head','Glint',8,5)
+        m.oval((s*.058+.007,.356,.242),(.0025,.0025,.002),'ffe8bd','Head','Glint',7,4)
+        for j in range(24):
+            h=R.uniform(.301,.361)
+            m.lock((s*.099,h,.184),(s*.62,.04,.7),(s*.82,-.46,-.19),.037,R.uniform(.04,.068),'Head',ivory)
         for front in [True,False]:
             x=s*.058;z=.104 if front else -.124
             joint=('Front' if front else 'Rear')+('L' if s<0 else 'R')
@@ -203,7 +213,7 @@ def dog():
     # Curved plume sweeps up over the back. Cross sections follow its arc.
     for section in range(13):
         t=section/12;a=-.48+3.92*t
-        radius=.034+.031*sin(pi*t)**.65-.02*t**5
+        radius=.038+.039*sin(pi*t)**.65-.021*t**5
         center=V((.03*t,.291+.088*sin(a),-.134-.103*cos(a)))
         for i in range(12):
             u=tau*i/12
@@ -212,19 +222,19 @@ def dog():
             if section:
                 q=k+1 if i<11 else k-11
                 m.face((k-12,q-12,q,k),'Coat')
-    for i in range(72):
+    for i in range(119):
         t=R.random();a=-.39+3.6*t;u=i*2.4
         n=V((cos(u),sin(a)*sin(u),-cos(a)*sin(u)))
-        p=V((.03*t,.291+.088*sin(a),-.134-.103*cos(a)))+n*(.029+.028*sin(pi*t)**.65)
-        m.lock(p,n,(.09,cos(a)-.26,sin(a)),.05,.06,'Tail',ivory)
-    for j in range(120):
+        p=V((.03*t,.291+.088*sin(a),-.134-.103*cos(a)))+n*(.036+.039*sin(pi*t)**.65)
+        m.lock(p,n,(.09,cos(a)-.26,sin(a)),.041,.069,'Tail',ivory)
+    for j in range(155):
         t=j*2.4;z=R.uniform(-.17,.136);y=.204+z*.11
         n=V((cos(t),sin(t),0))
         m.lock(V((0,y,z))+n*(.093+max(0,z)*.092),n,(n.x*.44,-.82,-.62),R.uniform(.043,.079),R.uniform(.047,.084),'Root',R.choice([ivory,white,'f1e5d5']))
-    for j in range(110):
-        t=j*2.4;h=R.uniform(.214,.321);n=V((cos(t),0,sin(t)))
-        m.lock(V((0,h,.094))+n*.1,n,(n.x*.38,-1,n.z*.49),.065,R.uniform(.072,.11),'Root',R.choice([ivory,white]))
-    for j in range(112):
+    for j in range(172):
+        t=j*2.4;h=R.uniform(.173,.318);n=V((cos(t),0,sin(t)))
+        m.lock(V((0,h,.083))+n*(.137*sqrt(1-((h-.231)/.137)**2)),n,(n.x*.23,-1,n.z*.24),.041,R.uniform(.045,.078),'Root',R.choice([ivory,white]))
+    for j in range(140):
         t=j*2.4;h=R.uniform(.303,.417);n=V((cos(t),0,sin(t)))
         if n.z>.48:continue
         m.lock(V((0,h,.127))+n*(.116*sqrt(max(.1,1-((h-.346)/.10)**2))),n,(n.x*.5,-.65,-.54),.049,R.uniform(.046,.08),'Head',white)
@@ -233,7 +243,7 @@ def dog():
 
 def shark():
     m=Model('Blue shark')
-    blue,slate,pearl,ink='447e98','305d78','fff4e6','112735'
+    blue,slate,pearl,ink='4a98b2','215476','fff5e6','102339'
     m.joints.update(Spine=((0,.145,.09),'Root'),Tail=((0,.15,-.166),'Spine'),Fluke=((0,.153,-.326),'Tail'))
     def weights(pt):
         z=pt.z
@@ -244,28 +254,33 @@ def shark():
         return 'Fluke'
     def countershade(p,a):
         y=sin(a)
+        y+=.055*cos(18*p.z)
         if y<-.48:return pearl
-        if y<-.22:return 'dee5e2'
-        if y<0:return '7fadc0'
-        return blue if y<.6 else slate
+        if y<-.24:return 'e4eeeb'
+        if y<-.1:return '9dccd4'
+        if y<.18:return blue
+        return '347a9c' if y<.6 else slate
     profile=[(-.394,.159,.013,.014),(-.347,.152,.027,.029),(-.295,.15,.039,.046),(-.239,.146,.049,.06),
              (-.17,.144,.064,.076),(-.097,.145,.083,.094),(0,.146,.104,.116),(.08,.147,.122,.133),
              (.162,.148,.133,.141),(.239,.151,.138,.136),(.29,.151,.135,.126),(.342,.15,.124,.111),
              (.384,.149,.11,.095),(.424,.148,.089,.073),(.456,.154,.058,.043),(.471,.156,.031,.023),(.476,.156,.008,.009)]
-    m.loft([(0,y,z,w,h) for z,y,w,h in profile],'z',28,countershade,weights,'Fleece')
+    m.loft([(0,y,z,w,h) for z,y,w,h in profile],'z',40,countershade,weights,'Fleece')
     # Swept leading edges, narrow tips and a longer upper caudal lobe.
-    m.loft([(0,.232,.039,.048,.118),(0,.275,.048,.039,.09),(0,.311,.042,.027,.064),
-            (0,.357,.006,.018,.046),(0,.394,-.03,.01,.023),(0,.406,-.056,.003,.005)],'y',12,slate,'Spine','Fleece')
+    m.loft([(0,.232,.019,.046,.133),(0,.275,.03,.039,.099),(0,.311,.034,.028,.071),
+            (0,.357,.004,.022,.052),(0,.394,-.039,.014,.032),(0,.408,-.063,.009,.017),
+            (0,.412,-.071,.004,.006)],'y',14,slate,'Spine','Fleece')
     for s in [-1,1]:
         joint='FinL' if s<0 else 'FinR'
         m.joints[joint]=((s*.095,.12,.126),'Root')
         m.loft([(s*x,y,z,h,d) for x,y,z,h,d in [(.07,.116,.13,.038,.087),(.13,.116,.124,.031,.082),
-            (.174,.108,.104,.024,.069),(.227,.089,.064,.016,.054),(.273,.066,.015,.009,.029),
-            (.297,.06,-.02,.003,.006)]],'x',12,lambda p,t:pearl if cos(t)<-.42 else blue,joint,'Fleece')
+            (.174,.108,.094,.029,.074),(.227,.094,.049,.023,.061),(.273,.084,-.014,.015,.038),
+            (.304,.085,-.061,.009,.021),(.311,.086,-.072,.004,.008)]],'x',14,lambda p,t:pearl if cos(t)<-.42 else blue,joint,'Fleece')
         m.loft([(s*.034,.11,-.148,.024,.052),(s*.08,.091,-.17,.017,.046),(s*.119,.075,-.222,.004,.009)],'x',9,blue,'Tail','Fleece')
-        m.oval((s*.11,.18,.365),(.013,.018,.02),'2d5263','Root','Detail')
-        m.oval((s*.116,.181,.366),(.011,.0155,.016),ink,'Root','Gloss',12)
-        m.oval((s*.125,.187,.372),(.0035,.004,.004),'f9f8df','Root','Glint',7,4)
+        m.oval((s*.11,.183,.365),(.017,.028,.029),'153342','Root','Detail',14)
+        m.oval((s*.115,.183,.365),(.015,.026,.027),'ad7841','Root','Gloss',14)
+        m.oval((s*.118,.185,.367),(.016,.022,.023),ink,'Root','Gloss',14)
+        m.oval((s*.13,.194,.374),(.005,.006,.006),'fffdf2','Root','Glint',8,5)
+        m.oval((s*.132,.177,.362),(.002,.002,.002),'86daee','Root','Glint',6,4)
         m.oval((s*.062,.16,.451),(.006,.004,.007),ink,'Root','Detail',7,4)
         for j in range(5):
             z=.249-.013*j
@@ -277,16 +292,26 @@ def shark():
         (.12,-.379,.023,.047),(.154,-.374,.03,.051),(.19,-.387,.026,.049),(.23,-.409,.022,.046),
         (.286,-.451,.017,.041),(.327,-.493,.009,.031),(.355,-.535,.003,.005)]],'y',12,slate,'Fluke','Fleece')
     # Curved smile, lower lip and soft, individually set fabric teeth.
-    for i in range(23):
-        t=i/11-1
-        x=.098*t; y=.119+.017*t*t; z=.466-.067*t*t
-        for h,d,c in [(.003,.001,'9f4b58'),(-.017*(1-t*t),-.006,'602834'),(-.025*(1-t*t),-.011,'db7881')]:
-            k=m.vertex((x,y+h,z+d),c,'Root')
+    def smile(t,drop=0):
+        z=.464-.113*abs(t)**1.63
+        y=.117+.025*t*t-drop*(1-t*t)
+        z-=(.009+max(0,drop)*.76)*(1-abs(t))**3
+        # Fit the lips to the actual varying radius of the snout.
+        mid,w,h=[np.interp(z,[r[0] for r in profile],[r[j] for r in profile]) for j in (1,2,3)]
+        x=w*sqrt(max(0,1-((y-mid)/h)**2))
+        # Close the front contour where the left and right cheeks meet.
+        x*=min(1,abs(t)*4.2)
+        z+=.012*(1-min(1,abs(t)*4.2))
+        return (math.copysign(x+.003,t) if t else 0,y,z+.006)
+    for i in range(41):
+        t=i/20-1
+        for drop,c in [(-.004,'ad4757'),(.016,'542037'),(.032,'de7483')]:
+            k=m.vertex(smile(t,drop),c,'Root')
         if i:
             m.face((k-5,k-4,k-1,k-2),'Detail');m.face((k-4,k-3,k,k-1),'Detail')
-    for j in range(-6,7):
-        t=j/7;x=.098*t;y=.12+.017*t*t;z=.468-.067*t*t
-        m.loft([(x,y,z,.006,.003),(x,y-.009*(1-.7*t*t),z-.002,.002,.001)],'y',5,pearl,'Root','Detail')
+    for j in range(-9,10):
+        t=j/10;x,y,z=smile(t);a,b,d=smile(t,.014)
+        m.loft([(x,y,z+.001,.007,.006),(a,b,d+.001,.001,.001)],'y',5,pearl,'Root','Detail')
     return m.finish()
 
 

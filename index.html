@@ -52,7 +52,7 @@
           <div id="character-avatar" class="character-avatar dog-avatar">POM</div>
           <div class="character-copy">
             <span class="mission-kicker">Companion</span>
-            <strong id="character-name">POMERANIAN</strong>
+            <strong id="character-name">小波（白松鼠狗）</strong>
             <span id="character-state">Land specialist</span>
           </div>
           <button id="switch-button" class="round-button" title="Switch character" aria-label="Switch character">C</button>
@@ -101,16 +101,53 @@
       </div>
       <div id="pause-menu" class="modal-shell hidden" aria-hidden="true">
         <div class="modal panel-glass">
-          <div class="modal-head"><div><span class="mission-kicker">VICTORIA HARBOUR</span><h2>Paused</h2></div><button class="close-button" data-close="pause-menu">Resume</button></div>
-          <div class="pause-grid">
+          <div class="modal-head"><div><span id="harbour-time" class="mission-kicker"></span><h2>Paused</h2></div><button class="close-button" data-close="pause-menu">Resume</button></div>
+          <nav id="pause-tabs" aria-label="Pause menu">
+            <button data-panel="harbour" aria-pressed="true">Harbour</button>
+            <button data-panel="events" aria-pressed="false">Festivals</button>
+            <button data-panel="wardrobe" aria-pressed="false">Wardrobe</button>
+            <button data-panel="reminders" aria-pressed="false">Reminders</button>
+          </nav>
+          <section id="harbour-panel" class="pause-grid">
             <button id="update-check-button" class="menu-row" type="button" hidden><span id="update-label">App update</span><strong id="update-status" aria-live="polite">Check for updates</strong></button>
             <button id="graphics-button" class="menu-row"><span>Graphics</span><strong id="graphics-value">BALANCED</strong></button>
             <button id="audio-button" class="menu-row"><span>Audio</span><strong id="audio-value">ON</strong></button>
             <button id="unstuck-button" class="menu-row"><span>Unstuck</span><strong>RETURN TO CENTRAL PIER</strong></button>
-          </div>
-          <p class="modal-note">Your progress is saved locally on this device.</p>
-          <p class="map-credit">Map data © OpenStreetMap contributors · ODbL 1.0<br>www.openstreetmap.org/copyright · Data in hk-map.json<br>Terrain from Mapzen · SRTM and GMTED2010 courtesy of USGS</p>
+            <button id="clean-photo" class="menu-row">Photo Mode</button>
+            <button id="reopen-letter" class="menu-row" hidden>Birthday Letter</button>
+            <p class="map-credit">Map data © OpenStreetMap contributors · ODbL 1.0<br>www.openstreetmap.org/copyright · Data in hk-map.json<br>Terrain from Mapzen · SRTM and GMTED2010 courtesy of USGS</p>
+          </section>
+          <section id="events-panel" class="pause-grid" hidden>
+            <label>Hong Kong time<select id="time-source"><option value="live">Live Sync (Real Date/Time)</option><option value="custom">Custom Override</option></select></label>
+            <label>Custom date and time<input type="datetime-local" id="custom-time" step="1" min="2026-01-01T00:00" max="2035-12-31T23:59:59" disabled></label>
+            <label>Festival Preview<select id="festival-preview"><option value="auto">Auto</option></select></label>
+            <button class="menu-row" id="visit-event">Visit landmark</button>
+            <button class="menu-row" id="show-now">Play Symphony of Lights Now</button>
+            <button class="menu-row" id="fireworks-now">Trigger Fireworks</button>
+          </section>
+          <section id="wardrobe-panel" class="pause-grid" hidden>
+            <label>小波（白松鼠狗）<select id="outfit-dog"></select></label>
+            <label>Ikea shark<select id="outfit-shark"></select></label>
+            <div id="gift-list"></div>
+          </section>
+          <section id="reminders-panel" class="pause-grid" hidden>
+            <label>Festival &amp; Birthday Reminders<input type="checkbox" id="festival-alerts" disabled></label>
+            <label>Daily 19:55 Symphony<input type="checkbox" id="daily-alerts" disabled></label>
+            <p class="modal-note" id="alert-status">Local reminders are available in the Android app.</p>
+          </section>
         </div>
+      </div>
+      <aside id="reminder-prompt" hidden>
+        <strong>Get birthday and festival reminders?</strong>
+        <span>Only on this phone. Daily alerts are off.</span>
+        <div><button id="skip-alerts">Maybe later</button><button id="allow-alerts">Allow reminders</button></div>
+      </aside>
+      <div id="gift-modal" class="modal-shell hidden" aria-hidden="true">
+        <section class="letter-card" role="dialog" aria-labelledby="gift-title">
+          <span class="mission-kicker" id="gift-unlock"></span><h2 id="gift-title"></h2>
+          <p id="gift-message" lang="zh-HK"></p>
+          <button class="letter-button" data-close="gift-modal">Keep exploring</button>
+        </section>
       </div>
 
       <div id="update-modal" class="modal-shell hidden" aria-hidden="true">
@@ -127,13 +164,14 @@
 
       <div id="letter-modal" class="modal-shell hidden" aria-hidden="true">
         <div class="letter-card">
-          <div class="letter-stamp">V</div>
-          <span class="mission-kicker">A HARBOUR-SIDE NOTE</span>
+          <span class="mission-kicker" id="letter-date"></span>
           <h2 id="letter-title">For Sumila</h2>
-          <p id="letter-message"></p>
+          <p id="letter-message" lang="zh-HK"></p>
+          <div id="memories"></div>
+          <small id="memory-error" role="status"></small>
           <div class="letter-rule"></div>
           <p id="letter-notes" class="letter-notes"></p>
-          <button class="letter-button" data-close="letter-modal">KEEP EXPLORING</button>
+          <button class="letter-button" data-close="letter-modal">Enter Sandbox Mode</button>
         </div>
       </div>
     </div>

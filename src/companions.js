@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import dogUrl from '../assets/models/pomeranian.glb?url';
 import sharkUrl from '../assets/models/blahaj.glb?url';
+import {names} from './collection.js';
 
 function prepare({scene}, name) {
   const bones = {};
@@ -35,7 +36,7 @@ function prepare({scene}, name) {
 export async function loadCompanions(){
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [dog,shark]=await Promise.all([loader.loadAsync(dogUrl),loader.loadAsync(sharkUrl)]);
-  return [prepare(dog,'Pomeranian'),prepare(shark,'BLÅHAJ')];
+  return [prepare(dog,names.dog),prepare(shark,names.shark)];
 }
 
 const euler=new THREE.Euler();
