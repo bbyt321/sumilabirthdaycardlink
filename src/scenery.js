@@ -4,7 +4,7 @@ import {Ornament,place,presents,sign,gold,cream,mint,rose,red,TAU,pastels,dispos
 
 export const island={x:-452,z:-30};
 export const tree={x:-1189,z:-1162};
-export const arch={x:-865,z:410};
+export const arch={x:-858,z:410};
 const tiers=[[22,.55,0xffaad1],[15,1.78,0xffdf92],[8,3,0xff849d]];
 
 export function cakeHeight(x,z) {
@@ -84,7 +84,7 @@ function faiChun(root) {
     for(const y of [1.5,7,8.8])p.ring(gold,6*s,y,0,.69,.1);
     p.box(red,7.5*s,11,0,4,.53,3.3,s*.38);
     p.ball(gold,9.45*s,11.8,0,.47);
-    for(const side of [-1,1])sign(root,'恭喜發財',10,2.05,arch.x,8.44,arch.z+side*1.06,side<0?Math.PI:0);
+    sign(root,'恭喜發財',10,2.05,arch.x,8.44,arch.z+s*1.06,s<0?Math.PI:0);
   }
   p.box(red,0,8.46,0,16,2.4,2);p.box(gold,0,9.74,0,17,.33,3);p.box(red,0,10.27,0,14,1,3.4);
   p.mesh(root,arch.x,0,arch.z);

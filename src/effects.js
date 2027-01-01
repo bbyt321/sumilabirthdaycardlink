@@ -104,6 +104,18 @@ export class Effects {
     this.snow.visible=false;
   }
 
+  trail(p,x,z,color,foam) {
+    const count=foam?22:13;
+    for(let i=0;i<count;i++){
+      const t=(i+1)/count;
+      const item=this.pool[this.next++%this.pool.length];
+      item.position.set(p.x+x*t,p.y+.29+t*.92,p.z+z*t);
+      item.velocity.set(x*.19,foam?1.3:0,z*.19);
+      item.gravity=4;item.type='spray';item.color.setHex(color);
+      item.size=foam?.16+.32*t:.095;item.life=foam?.42:.24;
+    }
+  }
+
   shock(p,color,radius) {
     this.wave.visible=true;
     this.wave.position.set(p.x,Math.max(.13,p.y+.13),p.z);

@@ -2,6 +2,7 @@ import {createElement,Camera,Pause,Sunset,Sun,Moon,PawPrint,ArrowBigUp,Repeat2,C
 import {district,isWater} from './districts.js';
 import {names} from './collection.js';
 import {eggs} from './activities.js';
+import {Droplets,SprayCan,Zap,Crosshair,HeartPulse} from 'lucide';
 
 export function prepareControls() {
   const find = name=>document.querySelector(name);
@@ -14,6 +15,8 @@ export function prepareControls() {
   icon(find('#photo-button'),Camera,'Photo mode');
   icon(find('#pause-button'),Pause,'Pause');
   icon(find('#objective-arrow'),ArrowUp);
+  icon(find('#hp-icon'),HeartPulse,'Health');
+  icon(find('[data-control=fire]'),Crosshair,'Fire weapon');
   const action=name=>find(`[data-control="${name}"]`);
   const button=(name,symbol,label)=>{
     const el=action(name);
@@ -28,6 +31,7 @@ export function prepareControls() {
   const amount=find('#resource-value');
   let mode,stamina;
   return {
+    weapon(i,label){icon(find('[data-control=weapon]'),[Droplets,SprayCan,Zap][i],`Change weapon · ${label}`);},
     theme(key){icon(find('#theme-button'),{day:Sun,night:Moon,sunset:Sunset}[key],'Cycle time of day');},
     status(dog,ride,value){
       const key=ride?.type||(dog?names.dog:names.shark);
@@ -74,7 +78,7 @@ export function drawMap(game,layout) {
   }
   for(const item of game.vehicles)point(item,'#ffffff',4.5);
   for(const item of game.boats)point(item,'#b2f6ff',4);
-  for(const item of game.kappas)point(item,'#f76646',5);
+  for(const item of game.kappas)if(item.userData.hp)point(item,'#f76646',5);
   for(const item of game.markers)if(item.visible)point(item,'#ffca46',7);
   if(game.cake.visible)point(game.cake,'#ff89c4',9);
   const destination=game.festivals.target;

@@ -1,5 +1,6 @@
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const keysByAction = {
+  weapon:['q','weapon'],fire:['r','fire'],
   forward: ['w', 'arrowup'], backward: ['s', 'arrowdown'], left: ['a', 'arrowleft'], right: ['d', 'arrowright'],
   sprint: ['shift'], jump: [' ', 'spacebar', 'jump'], action: ['b', 'action'], switch: ['c', 'switch'], ride: ['e', 'f', 'ride'], cucumber: ['g', 'cucumber']
 };

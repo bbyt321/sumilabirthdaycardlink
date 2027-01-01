@@ -7,7 +7,7 @@ import {GAME_CONFIG} from '../config.js';
 const landmarks={birthday:island,lny:arch,dragonBoat:raceStart,christmas:tree,
   nye:{x:-1117.81,z:-1199.44},midAutumn:{x:-840,z:215},show:{x:-872,z:389}};
 const views={
-  birthday:[-452,3,0],lny:[-865,390,Math.PI],easter:[-869,395,-1.7],
+  birthday:[-452,3,0],lny:[-858,390,Math.PI],easter:[-869,395,-1.7],
   dragonBoat:[-782,110,-Math.PI/2],christmas:[-1189,-1106,0],
   midAutumn:[-847,231,-.31],nye:[-1115,-997,0],show:[-452,46,2.72]
 };

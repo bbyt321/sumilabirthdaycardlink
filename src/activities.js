@@ -2,7 +2,7 @@ import {Ornament,place,pastels,gold,cream,mint,red,rose,TAU,disposeTree} from '.
 import {groundAt} from './harbour.js';
 import * as THREE from 'three';
 
-export const eggs=[[-853,397],[412,626],[-850,478],[-56,-359.1],[403,-370],[-1171,-1174],[-665,41],[-255,-209]]
+export const eggs=[[-853,397],[412,626],[-850,478],[-56,-359.1],[403,-370],[-1027,-1203],[-665,41],[-255,-209]]
   .map(([x,z],index)=>({x,z,index}));
 export const raceStart={x:-765,z:110};
 const finish=35;
@@ -70,8 +70,8 @@ function team(parent,c,z) {
   }
   const hull=p.mesh(parent,0,0,z);
   const paddle=new Ornament();
-  paddle.drum(0x743d20,0,-.77,0,.055,.067,2.2,6);
-  paddle.box(gold,0,-1.84,0,.38,.85,.09);
+  paddle.drum(0x743d20,0,-.88,0,.064,.076,2.5,6);
+  paddle.box(0xffc35c,0,-2.07,0,.41,.93,.136);
   const oars=paddle.instances(hull,16);
   return {hull,oars};
 }
@@ -111,7 +111,7 @@ export class DragonRace {
       const distance=near(hull.position,player);closest=Math.min(closest,distance);
       for(let i=0;i<16;i++){
         const side=i%2?1:-1, stroke=Math.sin(phase);
-        this.matrix.makeRotationFromEuler(oars.rotation.set(side*(.58+.14*Math.cos(phase)),0,stroke*.66));
+        this.matrix.makeRotationFromEuler(oars.rotation.set(-side*(.58+.14*Math.cos(phase)),0,stroke*.66));
         this.matrix.setPosition(-6.3+Math.floor(i/2)*1.76,1.21,.84*side);
         oars.setMatrixAt(i,this.matrix);
       }
@@ -122,7 +122,7 @@ export class DragonRace {
     if(closest<130 && this.lastBeat!==Math.floor(elapsed*3)){
       this.lastBeat=Math.floor(elapsed*3);g.audio.drum(this.lastBeat%2===0);
     }
-    if(this.gate && near(player,this.gates[this.gate])<6) {
+    if(this.gate && this.gate<8 && near(player,this.gates[this.gate])<6) {
       this.gate++;this.boostUntil=t+2.5;g.audio.chirp();g.showToast('Buoy boost');
     }
     if(this.gate && player.x>=finish){
@@ -131,7 +131,6 @@ export class DragonRace {
       g.effects.confetti(player,24);this.gate=0;this.boostUntil=0;
     }
     if(this.gate)while(this.gate<8 && player.x>this.gates[this.gate].x+6)this.gate++;
-    if(this.gate>=this.gates.length)this.gate=this.gates.length-1;
   }
   dispose(){disposeTree(this.root);}
 }

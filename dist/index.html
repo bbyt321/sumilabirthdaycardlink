@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#0b151d" />
     <meta name="description" content="Victoria Harbour Chaos Birthday Edition" />
     <title>Victoria Harbour Chaos</title>
-    <script type="module" crossorigin src="/assets/index-qwZ-7nzz.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-nskjTiGl.css">
+    <script type="module" crossorigin src="/assets/index-CUUgmwHQ.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-B3A0Gkll.css">
   </head>
   <body>
     <div id="app">
@@ -68,6 +68,14 @@
         <div class="resource-panel panel-glass">
           <div class="resource-row"><span id="resource-label">Stamina</span><span id="resource-value">100</span></div>
           <div class="resource-track"><span id="resource-bar"></span></div>
+        </div>
+        <div id="vitals">
+          <span id="hp-icon"></span><div role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="health-bar"></span></div>
+          <span id="weapon-name"></span>
+        </div>
+        <div id="weapon-controls">
+          <button data-control="weapon" class="icon-button" aria-label="Change weapon"></button>
+          <button data-control="fire" class="icon-button" aria-label="Fire weapon"></button>
         </div>
 
         <canvas id="minimap" class="minimap" width="220" height="220" role="button" tabindex="0" aria-label="Open harbour map and fast travel" title="Harbour map and fast travel"></canvas>

@@ -21,17 +21,23 @@ The signed debug build is `android/app/build/outputs/apk/debug/app-debug.apk`. T
 4. Verify with `node scripts/package-apk.js --verify` and `pnpm run test:updates`. In the repository's Pages settings, select GitHub Actions as the publishing source. Push the updated project including `docs/` to `main`.
 5. The workflow checks the source build, uploads the locally signed APK, creates a release named `v<version>` and deploys `docs/` to Pages. It refuses to replace a published version with a different file. Keep the APK and manifest publicly readable for unauthenticated Android clients. No signing key is needed in CI.
 
-Install v1.3.0 manually over any older version. On launch and resume, Android checks the latest stable GitHub release and the Pages manifest, at most once every six hours after a successful check. An unsuccessful check can retry after ten minutes. The pause menu's **App update** action checks immediately. Only an available newer APK opens the notice. Choose **Later** to keep playing or **Download APK** to open the browser, then use Android's **Update** option. Check `docs/releases.js` when moving the repository or changing its Pages address.
+Open the v1.4.0 APK on the phone and choose **Update** to keep saves. On launch and resume, Android checks the latest stable GitHub release and the Pages manifest, at most once every six hours after a successful check. An unsuccessful check can retry after ten minutes. The pause menu's **App update** action checks immediately. Only an available newer APK opens the notice. Choose **Later** to keep playing or **Download APK** to open the browser, then use Android's **Update** option. Check `docs/releases.js` when moving the repository or changing its Pages address.
 
 ## Controls
 
-`WASD` or arrow keys move. `Shift` sprints or boosts. `Space` jumps or breaches. `B` borks or tail-slaps. `C` switches the Pomeranian and BLÅHAJ. `E` or `F` boards a nearby ride. `G` throws a cucumber distraction. Drag the mouse to orbit the camera.
+`WASD` or arrow keys move. `Shift` sprints or boosts. `Space` jumps or breaches. `B` borks or tail-slaps. `C` switches between 小波（白松鼠狗） and Ikea shark. `E` or `F` boards a nearby ride. `G` throws a cucumber distraction. Drag the mouse to orbit the camera.
+
+Use the weapon icon or `Q` to cycle the water blaster, foam cannon and stun baton. Face a nearby target with the camera and hold the red crosshair or `R` to attack. The red bar shows health. Kappa patrols respond to attacks and return you to the pier at zero health. Health recovers after ten seconds without damage. Birthday celebrations suspend combat.
 
 Tap the circular minimap to open the harbour chart. Choose Central, Tsim Sha Tsui, Wan Chai, West Kowloon, North Point or Kai Tak to fast travel. The main menu provides graphics, audio and unstuck controls. Mission progress is saved in `localStorage` under `vhc-save`.
 
-## Birthday configuration
+## Festivals and gifts
 
-Edit [`config.js`](./config.js) to change the recipient name, message, notes, and starting time of day.
+Pause and open **Festivals** to visit a preview, choose a custom Hong Kong date or play the light show. Select **Live Sync** to resume real time. Photo Mode hides the HUD until a tap or Escape. The five gift locations, unlocks, letter and marquee messages are in [`config.js`](./config.js). Choose outfits separately in **Wardrobe**. Reach Cake Island during Birthday Mode or after collecting the five gifts. Dismiss the letter to unlock Sandbox Mode. Two optional memory photos are stored locally on this device.
+
+The calendar uses [Hong Kong Observatory conversion tables](https://www.hko.gov.hk/en/gts/time/conversion.htm) for 2026 through 2035 and one extra year for scheduling. The 20:00 show uses an original Web Audio score. The music-box chime uses Mildred J. Hill's 1893 melody from *Good-Morning to All*, published in *Song Stories for the Kindergarten*.
+
+The Android opt-in schedules the next twelve months of festival reminders on the device. The separate daily 19:55 alert starts off. Android may delay delivery while idle. Previews never change scheduled reminders. No exact alarm permission or cloud messaging service is used.
 
 ## Map sources
 
@@ -44,6 +50,8 @@ Map data © OpenStreetMap contributors, available under the [Open Database Licen
 With Playwright and Chromium installed, run these commands from the project root.
 
 ```bash
+pnpm test
+node tests/festivals.cjs
 node tests/play.cjs --source
 node tests/skyline.cjs
 node tests/play.cjs docs/*.apk --quick

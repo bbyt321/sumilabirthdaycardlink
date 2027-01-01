@@ -76,7 +76,8 @@ export async function loadHarbour(scene) {
             bool east=wallPosition.x>690. && wallPosition.z< -720.;
             if((festivalMode==3. && east) || ((tower||museum) && festivalMode>0. && festivalMode<3.)){
               vec2 uv=vec2(p.x,1.-p.y);
-              if(tower)uv=vec2(1.-p.y,1.-p.x);
+              if(tower && festivalMode==1.)uv=vec2(1.-p.y,1.-p.x);
+              if(tower && festivalMode==2.)uv.y=fract(uv.y*5.);
               if(festivalMode==1.)uv.x=fract(uv.x*.58+festivalScroll);
               ink=texture2D(festivalMap,uv).rgb;
               if(festivalMode==2.)ink*=1.1+.38*sin(ledTime*6.283);

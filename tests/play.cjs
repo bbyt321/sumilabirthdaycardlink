@@ -148,7 +148,10 @@ async function run(){
     await page.waitForFunction(old=>document.querySelector('#objective-distance').textContent!==old,before);
     await page.mouse.up();
     await page.tap('[data-control=switch]');
-    await page.waitForFunction(()=>document.querySelector('#character-name').textContent==='BLÅHAJ');
+    await page.waitForFunction(()=>document.querySelector('#character-name').textContent==='Ikea shark');
+    await page.tap('[data-control=weapon]');
+    await page.waitForFunction(()=>document.querySelector('#weapon-name').textContent==='Foam cannon');
+    await page.tap('[data-control=fire]');
     await page.tap('#pause-button');
     await page.waitForSelector('#pause-menu:not(.hidden)');
     await page.tap('#graphics-button');
@@ -217,17 +220,24 @@ async function run(){
           p.copy(mark.position);g.player.userData.actionCooldown=0;g.performAction();
         }
         checks.rally=g.state.missions[2]&&g.state.rallyProgress===5;
-        for(const gift of g.gifts){p.copy(gift.position);g.checkMissionTriggers();}
-        checks.gifts=g.state.missions[3];
-        checks.finale=g.cake.visible&&g.state.finale;
+        for(const gift of [...g.gifts].reverse()){
+          p.copy(gift.position);g.checkMissionTriggers();g.toggleModal('gift-modal',false);
+        }
+        checks.gifts=g.state.missions[3]&&g.state.giftIds.length===5;
+        checks.island=g.cake.visible&&!g.state.finale;
+        p.copy(g.cake.position);g.updatePlayer(.03);g.festivals.update(.03);
+        checks.finale=g.festivals.celebrating&&p.y>=3;
+        g.time+=7.1;g.festivals.update(.03);
         const restored=g.loadState();
-        checks.save=restored.finale&&restored.missions.every(Boolean)&&restored.rallyProgress===5;
-        checks.pooled=g.effects.pool.length===256;
+        checks.save=!restored.finale&&restored.missions.every(Boolean)&&restored.rallyProgress===5;
+        checks.pooled=g.effects.pool.length===768;
         return checks;
       });
       console.log('Simulation checks',checks);
       assert(Object.values(checks).every(Boolean));
       await page.waitForSelector('#letter-modal:not(.hidden)');
+      await page.tap('[data-close="letter-modal"]');
+      assert(await page.evaluate(()=>window.harbour.loadState().finale));
     }
     await page.close();
     const desktop=await start(false);

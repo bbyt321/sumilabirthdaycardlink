@@ -11,6 +11,7 @@ import { Festivals } from './festivals.js';
 import { cakeIsland } from './scenery.js';
 import { bindFestivals,photoMode } from './panel.js';
 import { bindReminders } from './reminders.js';
+import { Crowd,Combat,weapons } from './crowd.js';
 import './style.css';
 
 const TAU = Math.PI * 2;
@@ -164,9 +165,21 @@ function createKappa(position, role = 'land') {
   const shellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 10, 0, TAU, 0, Math.PI / 2), shell);
   shellMesh.position.set(0, 1.75, 0.5);
   group.add(shellMesh);
-  group.add(box(0.85, 0.65, 0.45, vest, 0, 1.48, -0.34));
+  group.add(box(.91,.79,.48,vest,0,1.49,-.35));
+  for(const side of [-1,1]){
+    group.add(box(.105,.64,.05,hiVis,side*.316,1.53,-.6));
+    group.add(box(.24,.18,.053,dark,side*.19,1.37,-.61));
+    group.add(box(.19,.038,.059,hiVis,side*.19,1.411,-.62));
+  }
   group.add(box(0.12, 0.55, 0.48, hiVis, -0.44, 1.52, -0.36));
   group.add(box(0.12, 0.55, 0.48, hiVis, 0.44, 1.52, -0.36));
+  group.add(box(.91,.15,.88,dark,0,1.22,0),box(.19,.14,.064,hiVis,0,1.22,-.465));
+  group.add(box(.2,.28,.1,dark,.35,1.56,-.586),box(.035,.21,.04,dark,.41,1.78,-.6));
+  group.add(sphere(.119,hiVis,[.94,1.15,.28],-.145,1.694,-.628));
+  group.add(cylinder(.51,.5,.17,vest,0,2.946,0,18),box(.79,.052,.39,vest,0,2.87,-.42));
+  group.add(box(.142,.14,.03,hiVis,0,2.975,-.505));
+  group.add(box(.78,.097,.045,dark,0,2.771,-.438));
+  group.add(box(.22,.092,.049,hiVis,0,2.774,-.462));
   const dish = cylinder(0.42, 0.5, 0.08, material(0x91aa7a, { roughness: 0.5 }), 0, 3.08, 0, 16);
   group.add(dish);
   const dishWater = cylinder(0.34, 0.34, 0.025, material(0x62c5c0, { transparent: true, opacity: 0.84, roughness: 0.22, metalness: 0.2 }), 0, 3.132, 0, 16);
@@ -197,7 +210,7 @@ function createKappa(position, role = 'land') {
     group.add(box(1.85,.43,1.18,material(0x71bed4),0,.66,-1.11));
   }
   group.add(batchActor(rest),arms);
-  Object.assign(group.userData,{rest,arms,nextThrow:0});
+  Object.assign(group.userData,{rest,arms,nextThrow:0,hp:100,returnAt:0,home:group.position.clone()});
   group.scale.setScalar(.72);
   return batchActor(group,[beacon,dishWater]);
 }
@@ -504,7 +517,9 @@ class HarbourGame {
     this.dog.visible = !this.shark.visible;
 
     this.setLoadProgress(59, 'Charting Kappa patrol routes');
-    places.patrols.forEach(([role,x,z]) => {
+    const extraPatrols=[['land',-853,399],['land',-888,390],['land',-1180,-1172],['land',-1027,-1203],
+      ['land',412,626],['land',3070,-351],['land',4417,-1774],['sea',-475,-46],['sea',-841,289],['sea',-1300,-920]];
+    [...places.patrols,...extraPatrols].forEach(([role,x,z]) => {
       const kappa = createKappa({ x, z }, role);
       this.kappas.push(kappa);
       this.scene.add(kappa);
@@ -538,6 +553,8 @@ class HarbourGame {
     this.setLoadProgress(84, 'Compiling local shaders');
     this.applyTheme(this.theme);
     this.festivals=new Festivals(this);
+    this.crowd=new Crowd(this.scene);
+    this.combat=new Combat(this);
     this.bindUI();
     bindFestivals(this);
     bindReminders((festival,title)=>this.festivals.notify(festival,title));
@@ -683,6 +700,7 @@ class HarbourGame {
     this.shark.scale.set(1, 1, 1);
     this.state.wanted = 0;
     this.state.resource = 100;
+    this.combat.health=100;
   }
 
   onResize() {
@@ -944,6 +962,8 @@ class HarbourGame {
     this.contact.material.opacity=Math.max(.08,1-data.vertical*.34);
     this.contact.scale.setScalar(mounted ? 1.68 : isDog?.258:.395);
     this.player.userData.actionCooldown = Math.max(0, this.player.userData.actionCooldown - dt);
+    if(this.input.consume('weapon'))this.combat.select((this.combat.index+1)%weapons.length);
+    if(this.input.consume('fire')||this.input.isDown('fire'))this.combat.fire();
     if (this.input.consume('action')) this.performAction();
     if (this.input.consume('switch')) this.switchCharacter();
     if (this.input.consume('cucumber')) this.tossCucumber();
@@ -982,7 +1002,7 @@ class HarbourGame {
     this.markers.forEach((marker) => {
       if (!marker.visible) return;
       const close=flatDistance(this.player.position,marker.position)<82;
-      for(const child of marker.children) child.visible=close;
+      for(const child of marker.children) child.visible=close&&!(child.isSprite&&document.body.classList.contains('photo-mode'));
       if(!close) return;
       marker.position.y = marker.userData.baseY + Math.sin(this.time * 2 + marker.userData.phase) * 0.075;
       marker.rotation.y += dt * .7;
@@ -992,6 +1012,10 @@ class HarbourGame {
   updateKappas(dt) {
     this.kappas.forEach((kappa) => {
       const data = kappa.userData;
+      if(!data.hp){
+        if(this.time<data.returnAt&&!this.festivals.celebrating){kappa.visible=false;return;}
+        data.hp=100;data.dizzy=0;data.dishWater.visible=true;kappa.position.copy(data.home);kappa.rotation.z=0;
+      }
       const distance = flatDistance(kappa.position,this.player.position);
       kappa.visible=distance<148;
       if(distance>180 && !data.dizzy && !data.distracted) return;
@@ -1024,8 +1048,8 @@ class HarbourGame {
       } else if (this.state.wanted > 0 && distance < 175) {
         direction.subVectors(this.player.position,kappa.position).setY(0).normalize().multiplyScalar(data.speed*(1+this.state.wanted*.08));
         if (distance < 2.75 && this.player.userData.vertical < 0.8) {
-          if(this.festivals.hunt)this.effects.confetti(kappa.position,24);
-          this.catchPlayer();
+          if(this.festivals.hunt&&this.time-this.combat.hitAt>=1.1)this.effects.confetti(kappa.position,24);
+          this.combat.hurt(14+this.state.wanted*3);
         }
       } else {
         direction.set(Math.sin(this.time * .55+kappa.position.z)*.8,0,Math.cos(this.time*.46+kappa.position.x)*.55);
@@ -1135,12 +1159,15 @@ class HarbourGame {
       }
     }
     this.time += dt;
+    this.delta=dt;
+    this.crowd.update(dt,this.time,this.player.position);
     this.updatePlayer(dt);
     this.updateWorld(dt);
     this.festivals.update(dt);
     this.updateKappas(dt);
     this.effects.update(dt,this);
     this.updateCamera(dt);
+    this.combat.update();
     this.world.update(this.player.position,this.camera,this.time,this.graphicsHigh);
     if(this.time>=this.nextShadow) this.updateSun();
     this.checkMissionTriggers();

@@ -209,6 +209,21 @@ button { -webkit-tap-highlight-color:transparent; touch-action:none; }
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
 }
 [hidden] {display:none !important;}
+#vitals{position:absolute;right:max(21px,env(safe-area-inset-right));top:100px;display:grid;grid-template-columns:17px 80px;gap:2px 5px;align-items:center;background:#092233bb;padding:4px 7px;border-radius:5px;}
+#hp-icon{height:16px;}
+#hp-icon svg{width:16px;height:16px;color:#ff7480;}
+#vitals [role=progressbar]{height:6px;background:#522438;border-radius:4px;overflow:hidden;}
+#health-bar{display:block;width:100%;height:100%;background:#ff5166;transform-origin:left;transition:transform .12s;}
+#weapon-name{grid-column:1/-1;font-size:11px;text-align:right;font-weight:600;}
+#weapon-controls{position:absolute;display:flex;bottom:max(22px,env(safe-area-inset-bottom));right:max(24px,env(safe-area-inset-right));gap:7px;z-index:2;}
+#weapon-controls button{touch-action:none;}
+#weapon-controls [data-control=fire]{background:#b93143de;color:white;}
+@media (pointer:coarse),(max-width:960px){
+  #vitals{top:82px;right:var(--right);}
+  #weapon-controls{bottom:calc(var(--bottom) + 132px);right:calc(var(--right) + 123px);}
+  #weapon-controls button{width:45px;min-width:45px;height:45px;}
+}
+@media (max-height:350px){#vitals{top:78px;}#weapon-controls{bottom:calc(var(--bottom) + 127px);}}
 #pause-menu .modal {width:min(680px,100%);border-top:3px solid var(--gold);border-radius:6px;}
 #pause-menu .modal-head {align-items:center;}
 #pause-menu h2 {margin:0;font-size:21px;}

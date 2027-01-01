@@ -30,11 +30,12 @@ export function atmosphere(scene,noise) {
       float mist=texture2D(noiseMap,uv).b*.82+texture2D(noiseMap,uv*3.3).b*.18;
       float clouds=smoothstep(.42,.68,mist)*smoothstep(.03,.23,y);
       color=mix(color,mix(horizon,vec3(1.4,1.26,1.18),.28*(1.-night)),clouds*.66);
-      color+=sun*(pow(align,7.)*.63+pow(align,120.)*.85+smoothstep(.99961,.99975,align)*5.);
+      color+=(1.-harvest)*sun*(pow(align,7.)*.63+pow(align,120.)*.85+smoothstep(.99961,.99975,align)*5.);
       color=mix(color,mix(vec3(.072,.017,.098),vec3(.001,.003,.022),smoothstep(0.,.5,y)),twilight);
       if(harvest>.5){
         float md=distance(d,normalize(vec3(.31,.275,-1.)));
-        color+=vec3(1.,.52,.13)*(.52*exp(-10.*md)+2.8*(1.-smoothstep(.109,.111,md)));
+        float maria=texture2D(noiseMap,d.xy*3.).b;
+        color+=vec3(1.,.48,.085)*(.37*exp(-10.*md)+(1.55+.85*maria)*(1.-smoothstep(.109,.111,md)));
       }
       gl_FragColor=vec4(color,1.);
     `+finish
