@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {pastels,TAU} from './festival-art.js';
+import {actorPaint} from './finishes.js';
 
 function outline(text) {
   const canvas=document.createElement('canvas');canvas.width=180;canvas.height=84;
@@ -16,7 +17,6 @@ function outline(text) {
 }
 
 // Actors keep their animated joints. Pack their rigid pieces into one vertex-coloured draw.
-const actorPaint = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.76,side:THREE.DoubleSide});
 export function batchActor(root, moving=[]) {
   const parts=[];
   for (const mesh of [...root.children]) {
@@ -26,9 +26,14 @@ export function batchActor(root, moving=[]) {
     geo.applyMatrix4(mesh.matrix);
     geo.deleteAttribute('uv');
     const color=new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count*3),3);
-    const {r,g,b}=mesh.material.color;
-    for(let i=0;i<color.count;i++) color.setXYZ(i,r,g,b);
+    const finish=new THREE.Uint8BufferAttribute(new Uint8Array(color.count*3),3,true);
+    const {color:{r,g,b},roughness=.58,metalness=0,isMeshBasicMaterial}=mesh.material;
+    for(let i=0;i<color.count;i++) {
+      color.setXYZ(i,r,g,b);
+      finish.setXYZ(i,roughness,metalness,isMeshBasicMaterial?1:0);
+    }
     geo.setAttribute('color',color);
+    geo.setAttribute('finish',finish);
     parts.push(geo);
     root.remove(mesh);
     mesh.geometry.dispose();
@@ -43,15 +48,50 @@ export function contact(scene) {
   canvas.width=canvas.height=64;
   const ctx=canvas.getContext('2d');
   const gradient=ctx.createRadialGradient(32,32,0,32,32,32);
-  gradient.addColorStop(0,'rgba(28,14,26,.65)');
-  gradient.addColorStop(1,'rgba(28,14,26,0)');
+  gradient.addColorStop(0,'rgba(5,9,19,.67)');
+  gradient.addColorStop(.43,'rgba(5,9,19,.39)');
+  gradient.addColorStop(1,'rgba(5,9,19,0)');
   ctx.fillStyle=gradient;
   ctx.fillRect(0,0,64,64);
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2.3,2.8),new THREE.MeshBasicMaterial({
     map:new THREE.CanvasTexture(canvas),transparent:true,depthWrite:false
   }));
   mesh.rotation.x=-Math.PI/2;
-  scene.add(mesh);
+  // Shared soft footprints keep parked vehicles and pedestrians grounded beyond
+  // the small sun-shadow frustum. The player's jump fade remains independent.
+  const geometry=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+  const nearby=new THREE.InstancedMesh(geometry,mesh.material.clone(),80);
+  nearby.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  nearby.frustumCulled=false;
+  nearby.count=0;
+  const pose=new THREE.Object3D();
+  function place(position,yaw,width,length){
+    if(nearby.count>=nearby.instanceMatrix.count)return;
+    pose.position.copy(position);pose.position.y+=.012;
+    pose.rotation.y=yaw;pose.scale.set(width,1,length);pose.updateMatrix();
+    nearby.setMatrixAt(nearby.count++,pose.matrix);
+  }
+  mesh.updateNearby=({player,crowd,kappas,vehicles})=>{
+    const p=player.position;
+    nearby.count=0;
+    for(const person of crowd.visible)if(person.position.distanceToSquared(p)<30**2){
+      place(person.position,person.angle,.9*person.scale,.72*person.scale);
+    }
+    for(const k of kappas)if(k.visible&&k.userData.role==='land'&&k.position.distanceToSquared(p)<35**2){
+      place(k.position,k.rotation.y,1.44,1.17);
+    }
+    for(const car of vehicles)if(!car.userData.isBoat&&car.position.distanceToSquared(p)<45**2){
+      const small=car.userData.type==='scooter';
+      place(car.position,car.rotation.y,small?2.65:5.85,small?1.15:3.07);
+    }
+    nearby.visible=nearby.count>0;
+    if(nearby.visible){
+      nearby.instanceMatrix.clearUpdateRanges();
+      nearby.instanceMatrix.addUpdateRange(0,nearby.count*16);
+      nearby.instanceMatrix.needsUpdate=true;
+    }
+  };
+  scene.add(mesh,nearby);
   return mesh;
 }
 

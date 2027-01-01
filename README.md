@@ -1,6 +1,8 @@
 # Victoria Harbour Chaos
 
-An Android birthday sandbox around Victoria Harbour. [Open the APK download page](./docs/index.html). The APK includes both Blender shores, characters, 14 waterfront displays, building textures, map data and the Meshopt decoder. The game uses Three.js inside Capacitor and saves progress on the phone. Gameplay works offline.
+[Download Victoria Harbour Chaos for Android](https://bbyt321.github.io/sumilabirthdaycardlink/)
+
+An Android birthday sandbox around Victoria Harbour. The APK includes both Blender shores, characters, 14 waterfront displays, building textures, map data and the Meshopt decoder. The game uses Three.js inside Capacitor and saves progress on the phone. Gameplay works offline.
 
 ## Build the APK
 
@@ -17,13 +19,15 @@ The signed debug build is `android/app/build/outputs/apk/debug/app-debug.apk`. T
 
 1. Use the original signing machine and keep a secure backup of its Android signing key outside the repository. Existing sideloaded copies use that machine's debug certificate. The release variant disables debugging and retains the same certificate to support upgrades. A fresh debug key cannot update those copies.
 2. Set a higher `major.minor.patch` version in `package.json`. The Android build derives the version code as `major * 1000000 + minor * 1000 + patch`.
-3. Run `pnpm run android:release` with Android build tools 35.0.0 installed. It verifies the signing certificate, application ID, version and release configuration. It also stages the signed APK in `docs/`, updates the download link and creates `docs/update.json` with its file size and SHA-256.
-4. Verify with `node scripts/package-apk.js --verify` and `pnpm run test:updates`. In the repository's Pages settings, select GitHub Actions as the publishing source. Push the updated project including `docs/` to `main`.
-5. The workflow checks the source build, uploads the locally signed APK, creates a release named `v<version>` and deploys `docs/` to Pages. It refuses to replace a published version with a different file. Keep the APK and manifest publicly readable for unauthenticated Android clients. No signing key is needed in CI.
+3. Run `pnpm run android:release` with Android build tools 35.0.0 installed. It verifies the signing certificate, application ID, version and release configuration. The script generates the root homepage from `docs/index.html` and places the signed APK and `update.json` alongside both pages. Edit `src/index.html` for the game itself.
+4. Verify with `node scripts/package-apk.js --verify` and `pnpm test`. Push the updated project including the generated files to `main`. GitHub Pages uses **Deploy from a branch**, `main`, `/(root)`. Both the project URL and the existing `/docs/` link serve the download.
+5. The separate Android workflow checks the source build, uploads the locally signed APK and creates a release named `v<version>`. It refuses to replace a published version with a different file. Keep the APK and manifest publicly readable for unauthenticated Android clients. No signing key is needed in CI.
 
-Open the v1.4.0 APK on the phone and choose **Update** to keep saves. On launch and resume, Android checks the latest stable GitHub release and the Pages manifest, at most once every six hours after a successful check. An unsuccessful check can retry after ten minutes. The pause menu's **App update** action checks immediately. Only an available newer APK opens the notice. Choose **Later** to keep playing or **Download APK** to open the browser, then use Android's **Update** option. Check `docs/releases.js` when moving the repository or changing its Pages address.
+Open the v1.5.0 APK on the phone and choose **Update** to keep saves. On launch and resume, Android checks the latest stable GitHub release and the Pages manifest, at most once every six hours after a successful check. An unsuccessful check can retry after ten minutes. The pause menu's **App update** action checks immediately. Only an available newer APK opens the notice. Choose **Later** to keep playing or **Download APK** to open the browser, then use Android's **Update** option. Check `docs/releases.js` when moving the repository or changing its Pages address.
 
 ## Controls
+
+On a phone, tap the portrait beside the minimap to switch companions. The red bar is health and the mint bar is stamina or boost. **Ride** appears within seven metres of a vehicle and becomes **Exit** while riding. The wanted stars appear during a pursuit.
 
 `WASD` or arrow keys move. `Shift` sprints or boosts. `Space` jumps or breaches. `B` borks or tail-slaps. `C` switches between 小波（白松鼠狗） and Ikea shark. `E` or `F` boards a nearby ride. `G` throws a cucumber distraction. Drag the mouse to orbit the camera.
 
@@ -54,6 +58,7 @@ pnpm test
 node tests/festivals.cjs
 node tests/play.cjs --source
 node tests/skyline.cjs
+node tests/detail.cjs
 node tests/play.cjs docs/*.apk --quick
 node tests/play.cjs docs/*.apk --updates
 node tests/download.cjs

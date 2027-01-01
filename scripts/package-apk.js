@@ -34,17 +34,29 @@ const updated = html.replace(/id="download" href="[^"]*"/, link)
   .replace(/id="release" data-version="[^"]*">[^<]*<\/span>/, details);
 assert(updated.includes(link) && updated.includes(details), 'Missing download link or version label');
 
+// Branch-based Pages serves this repository from / or /docs. Installed versions
+// look for update.json and the APK side by side at the published site's root.
+const homepage = updated.replaceAll('./art/', './docs/art/').replaceAll('./page.', './docs/page.');
+const json = JSON.stringify(manifest, null, 2) + '\n';
 if (verify) {
   assert.deepEqual(previous, manifest, 'Update manifest does not match APK');
   assert.equal(updated, html, 'Download page has stale version details');
+  assert.equal(readFileSync('index.html', 'utf8'), homepage, 'Repository homepage is stale');
+  assert.deepEqual(JSON.parse(readFileSync('update.json')), manifest, 'Homepage manifest is stale');
+  assert.equal(createHash('sha256').update(readFileSync(name)).digest('hex'), sha256, 'Homepage APK is stale');
 } else {
   if (previous) assert(compareVersions(version, previous.version) >= 0, 'Cannot downgrade the published APK');
   copyFileSync(source, target);
-  writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n');
+  copyFileSync(source, name);
+  writeFileSync(manifestFile, json);
+  writeFileSync('update.json', json);
   writeFileSync('docs/index.html', updated);
+  writeFileSync('index.html', homepage);
   if (previous && previous.version !== version) {
-    const old = `docs/${apkName(previous.version)}`;
-    if (existsSync(old) && createHash('sha256').update(readFileSync(old)).digest('hex') === previous.sha256) unlinkSync(old);
+    for (const folder of ['docs', '.']) {
+      const old = join(folder, apkName(previous.version));
+      if (existsSync(old) && createHash('sha256').update(readFileSync(old)).digest('hex') === previous.sha256) unlinkSync(old);
+    }
   }
 }
 console.log(`Verified ${target} (${size} bytes, SHA-256 ${sha256})`);

@@ -24,16 +24,16 @@ async function run(){
     assert(!await page.isVisible('#hud'));
     await page.tap('#game-canvas');
     assert(await page.isVisible('#hud'));
-    const locations=await page.evaluate(async()=>{
+    const {GAME_CONFIG}=await import('../config.js');
+    const locations=await page.evaluate(async gifts=>{
       const g=window.harbour;g.paused=true;
-      const {passable,isWater}=await import('/src/harbour.js');
-      const {eggs}=await import('/src/activities.js');
-      const {GAME_CONFIG}=await import('/config.js');
+      const {passable,isWater}=await import('/harbour.js');
+      const {eggs}=await import('/activities.js');
       const test=({x,z})=>[passable(x,z),isWater(x,z)];
-      return {gifts:GAME_CONFIG.gifts.map(({at:[x,z]})=>test({x,z})),eggs:eggs.map(test),
+      return {gifts:gifts.map(({at:[x,z]})=>test({x,z})),eggs:eggs.map(test),
         lane:Array.from({length:81},(_,i)=>i*10-765).filter(x=>![99,110,121].every(z=>isWater(x,z))),
         patrols:g.kappas.map(k=>[k.userData.role,...test(k.position)]),people:g.crowd.people.length};
-    });
+    },GAME_CONFIG.gifts);
     console.log('Map checks',locations);
     const views=[
       ['birthday',[-454,10,17],[-452,2,-30]],
@@ -50,7 +50,7 @@ async function run(){
     for(const [name,eye,focus] of views){
       const result=await page.evaluate(async({name,eye,focus})=>{
         const g=window.harbour,f=g.festivals,p=g.player.position;
-        const {hkt}=await import('/src/calendar.js');
+        const {hkt}=await import('/calendar.js');
         if(name==='show')f.setClock(hkt(2027,1,16,20));
         else if(name==='patrol')f.setClock(hkt(2027,6,22,14));
         else f.previewFestival(name==='marquee'?'birthday':name);
@@ -71,7 +71,7 @@ async function run(){
     }
     const checks=await page.evaluate(async()=>{
       const g=window.harbour,f=g.festivals,p=g.player.position,c=g.combat,k=g.kappas[0],checks={};
-      const {eggs,raceStart}=await import('/src/activities.js');
+      const {eggs,raceStart}=await import('/activities.js');
       g.resetPlayerAtPier();g.state.wanted=0;g.cameraYaw=0;
       k.position.set(p.x,p.y,p.z-2);
       for(let i=0;i<3;i++){

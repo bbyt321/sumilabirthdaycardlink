@@ -1,188 +1,57 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b151d" />
-    <meta name="description" content="Victoria Harbour Chaos Birthday Edition" />
-    <title>Victoria Harbour Chaos</title>
-  </head>
-  <body>
-    <div id="app">
-      <canvas id="game-canvas" aria-label="Victoria Harbour Chaos game canvas"></canvas>
-
-      <div id="loading-screen" class="screen-overlay">
-        <div class="loading-mark" aria-hidden="true"><span>✦</span></div>
-        <p class="eyebrow">A harbour adventure</p>
-        <h1>Victoria Harbour Chaos</h1>
-        <p id="loading-status">Warming up the harbour lights</p>
-        <div class="loading-track"><span id="loading-bar"></span></div>
-        <small class="map-credit">Map data © OpenStreetMap contributors · ODbL 1.0</small>
-      </div>
-
-      <div id="rotate-banner" class="rotate-banner" aria-hidden="true">
-        <strong>Rotate for harbour mode</strong>
-        <span>Landscape gives the best view of both shores.</span>
-      </div>
-
-      <div id="hud" class="hud hidden">
-        <header class="topbar">
-          <div class="brand-lockup">
-            <span class="brand-kicker">Victoria Harbour</span>
-            <strong>Chaos District</strong>
-          </div>
-          <div class="top-actions">
-            <button id="theme-button" class="icon-button" title="Cycle time of day" aria-label="Cycle time of day">SUNSET</button>
-            <button id="photo-button" class="icon-button" title="Photo mode" aria-label="Photo mode">PHOTO</button>
-            <button id="pause-button" class="icon-button" title="Pause menu" aria-label="Pause menu">MENU</button>
-          </div>
-        </header>
-
-        <section class="mission-strip" aria-live="polite">
-          <span id="objective-arrow" class="mission-dot" aria-hidden="true">↑</span>
-          <div>
-            <span class="mission-kicker">Victoria Harbour</span>
-            <strong id="objective-text">Explore Central Harbourfront</strong>
-            <small id="objective-distance">Follow the golden marker</small>
-          </div>
-          <span id="mission-count" class="mission-count">0 / 4</span>
-        </section>
-
-        <aside class="character-panel panel-glass">
-          <div id="character-avatar" class="character-avatar dog-avatar">POM</div>
-          <div class="character-copy">
-            <span class="mission-kicker">Companion</span>
-            <strong id="character-name">小波（白松鼠狗）</strong>
-            <span id="character-state">Land specialist</span>
-          </div>
-          <button id="switch-button" class="round-button" title="Switch character" aria-label="Switch character">C</button>
-        </aside>
-
-        <div class="wanted-panel panel-glass">
-          <span class="mission-kicker">Kappa alert</span>
-          <div id="wanted-stars" class="wanted-stars" aria-label="Wanted level"></div>
-        </div>
-
-        <div class="resource-panel panel-glass">
-          <div class="resource-row"><span id="resource-label">Stamina</span><span id="resource-value">100</span></div>
-          <div class="resource-track"><span id="resource-bar"></span></div>
-        </div>
-        <div id="vitals">
-          <span id="hp-icon"></span><div role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="health-bar"></span></div>
-          <span id="weapon-name"></span>
-        </div>
-        <div id="weapon-controls">
-          <button data-control="weapon" class="icon-button" aria-label="Change weapon"></button>
-          <button data-control="fire" class="icon-button" aria-label="Fire weapon"></button>
-        </div>
-
-        <canvas id="minimap" class="minimap" width="220" height="220" role="button" tabindex="0" aria-label="Open harbour map and fast travel" title="Harbour map and fast travel"></canvas>
-
-        <div class="controls-hint panel-glass">
-          <span><kbd>WASD</kbd> Move</span><span><kbd>SPACE</kbd> Jump</span><span><kbd>B</kbd> Action</span><span><kbd>E</kbd> Ride</span>
-        </div>
-
-        <div id="mobile-controls" class="mobile-controls">
-          <div id="stick-zone" class="stick-zone" role="application" aria-label="Movement joystick"><div id="stick-knob" class="stick-knob"></div></div>
-          <div id="camera-zone" class="camera-zone" aria-label="Drag to look"></div>
-          <div class="action-cluster">
-            <button data-control="action" class="action-button action-primary" aria-label="Bork or tail slap">Action</button>
-            <button data-control="jump" class="action-button" aria-label="Jump or breach">Jump</button>
-            <button data-control="switch" class="action-button" aria-label="Switch companion">Swap</button>
-            <button data-control="ride" class="action-button" aria-label="Board or exit ride">Ride</button>
-            <button data-control="cucumber" class="action-button" aria-label="Throw a cucumber">Cuke</button>
-          </div>
-        </div>
-
-        <div id="toast" class="toast" aria-live="polite"></div>
-        <div id="center-reticle" class="center-reticle" aria-hidden="true"></div>
-      </div>
-
-      <div id="travel-menu" class="modal-shell hidden" aria-hidden="true">
-        <div class="chart-panel" role="dialog" aria-label="Victoria Harbour map">
-          <canvas width="1440" height="960" aria-label="Victoria Harbour with ferry routes and missions"></canvas>
-          <div class="chart-side">
-            <div class="modal-head"><strong>Fast travel</strong><button aria-label="Close map" title="Close map" data-close="travel-menu"></button></div>
-            <div class="stations"></div>
-          </div>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10232b">
+  <title>Victoria Harbour Chaos | Download for Android</title>
+  <meta name="description" content="Download Victoria Harbour Chaos, an offline Android game set on the Hong Kong waterfront.">
+  <link rel="stylesheet" href="./docs/page.css">
+  <link rel="icon" href="./docs/art/crew.webp">
+  <script defer src="./docs/page.js"></script>
+</head>
+<body>
+  <main>
+    <section class="hero" aria-label="Android download">
+      <div class="inner">
+        <nav><span lang="zh-HK">維多利亞港</span><a href="#shots">Screenshots</a><a href="#install">Installation <img src="./docs/art/ChevronDown.svg" alt=""></a></nav>
+        <img class="crew" src="./docs/art/crew.webp" alt="A Pomeranian riding a blue shark">
+        <div class="title">
+          <div class="edition">Birthday Edition</div>
+          <h1>Victoria<br>Harbour <em>Chaos</em></h1>
+          <a id="download" href="./Victoria-Harbour-Chaos-1.5.0.apk" download><img src="./docs/art/Download.svg" alt=""> Download APK</a>
+          <p class="version"><img src="./docs/art/Smartphone.svg" alt=""> Android 6.0+ <span id="release" data-version="1.5.0">v1.5.0 &middot; 19.4 MB</span></p>
         </div>
       </div>
-      <div id="pause-menu" class="modal-shell hidden" aria-hidden="true">
-        <div class="modal panel-glass">
-          <div class="modal-head"><div><span id="harbour-time" class="mission-kicker"></span><h2>Paused</h2></div><button class="close-button" data-close="pause-menu">Resume</button></div>
-          <nav id="pause-tabs" aria-label="Pause menu">
-            <button data-panel="harbour" aria-pressed="true">Harbour</button>
-            <button data-panel="events" aria-pressed="false">Festivals</button>
-            <button data-panel="wardrobe" aria-pressed="false">Wardrobe</button>
-            <button data-panel="reminders" aria-pressed="false">Reminders</button>
-          </nav>
-          <section id="harbour-panel" class="pause-grid">
-            <button id="update-check-button" class="menu-row" type="button" hidden><span id="update-label">App update</span><strong id="update-status" aria-live="polite">Check for updates</strong></button>
-            <button id="graphics-button" class="menu-row"><span>Graphics</span><strong id="graphics-value">BALANCED</strong></button>
-            <button id="audio-button" class="menu-row"><span>Audio</span><strong id="audio-value">ON</strong></button>
-            <button id="unstuck-button" class="menu-row"><span>Unstuck</span><strong>RETURN TO CENTRAL PIER</strong></button>
-            <button id="clean-photo" class="menu-row">Photo Mode</button>
-            <button id="reopen-letter" class="menu-row" hidden>Birthday Letter</button>
-            <p class="map-credit">Map data © OpenStreetMap contributors · ODbL 1.0<br>www.openstreetmap.org/copyright · Data in hk-map.json<br>Terrain from Mapzen · SRTM and GMTED2010 courtesy of USGS</p>
-          </section>
-          <section id="events-panel" class="pause-grid" hidden>
-            <label>Hong Kong time<select id="time-source"><option value="live">Live Sync (Real Date/Time)</option><option value="custom">Custom Override</option></select></label>
-            <label>Custom date and time<input type="datetime-local" id="custom-time" step="1" min="2026-01-01T00:00" max="2035-12-31T23:59:59" disabled></label>
-            <label>Festival Preview<select id="festival-preview"><option value="auto">Auto</option></select></label>
-            <button class="menu-row" id="visit-event">Visit landmark</button>
-            <button class="menu-row" id="show-now">Play Symphony of Lights Now</button>
-            <button class="menu-row" id="fireworks-now">Trigger Fireworks</button>
-          </section>
-          <section id="wardrobe-panel" class="pause-grid" hidden>
-            <label>小波（白松鼠狗）<select id="outfit-dog"></select></label>
-            <label>Ikea shark<select id="outfit-shark"></select></label>
-            <div id="gift-list"></div>
-          </section>
-          <section id="reminders-panel" class="pause-grid" hidden>
-            <label>Festival &amp; Birthday Reminders<input type="checkbox" id="festival-alerts" disabled></label>
-            <label>Daily 19:55 Symphony<input type="checkbox" id="daily-alerts" disabled></label>
-            <p class="modal-note" id="alert-status">Local reminders are available in the Android app.</p>
-          </section>
-        </div>
+    </section>
+    <section class="gallery inner" id="shots">
+      <h2>In the game</h2>
+      <div class="shots">
+        <a href="./docs/art/east.webp"><img src="./docs/art/east.webp" alt="Tsim Sha Tsui East at night"><span>Tsim Sha Tsui East</span></a>
+        <a href="./docs/art/harbour.webp"><img src="./docs/art/harbour.webp" alt="The first mission on the waterfront"><span>Star Ferry Heist</span></a>
+        <a href="./docs/art/mplus.webp"><img src="./docs/art/mplus.webp" alt="The M+ media wall at sunset"><span>West Kowloon</span></a>
       </div>
-      <aside id="reminder-prompt" hidden>
-        <strong>Get birthday and festival reminders?</strong>
-        <span>Only on this phone. Daily alerts are off.</span>
-        <div><button id="skip-alerts">Maybe later</button><button id="allow-alerts">Allow reminders</button></div>
-      </aside>
-      <div id="gift-modal" class="modal-shell hidden" aria-hidden="true">
-        <section class="letter-card" role="dialog" aria-labelledby="gift-title">
-          <span class="mission-kicker" id="gift-unlock"></span><h2 id="gift-title"></h2>
-          <p id="gift-message" lang="zh-HK"></p>
-          <button class="letter-button" data-close="gift-modal">Keep exploring</button>
-        </section>
+    </section>
+    <section id="install" class="inner guide">
+      <h2>Installation</h2>
+      <div>
+        <details><summary>How do I install the APK?</summary>
+          <p>Download the APK on your Android phone and open it from Downloads. If Android asks, allow this browser to install apps, then tap Install. You can turn that permission off afterward.</p>
+        </details>
+        <details><summary>How do I keep my progress?</summary>
+          <p>Leave your existing copy installed. Open the newer APK and tap Update. Starting with v1.3.0, the game checks for updates when it opens or resumes. You can also check from the pause menu.</p>
+        </details>
+        <details><summary>Can I play offline?</summary>
+          <p>Yes. The map, characters and missions are included in the APK. Only downloads and update checks need an internet connection.</p>
+        </details>
       </div>
-
-      <div id="update-modal" class="modal-shell hidden" aria-hidden="true">
-        <section class="modal panel-glass" role="dialog" aria-modal="true" aria-labelledby="update-version" aria-describedby="update-current update-info">
-          <span id="update-current" class="mission-kicker"></span>
-          <h2 id="update-version"></h2>
-          <p id="update-info">Open the APK from your browser's downloads and choose Update. Your progress stays on this phone.</p>
-          <div class="update-actions">
-            <button type="button" data-close="update-modal">Later</button>
-            <a id="update-download">Download APK <span id="update-size"></span></a>
-          </div>
-        </section>
-      </div>
-
-      <div id="letter-modal" class="modal-shell hidden" aria-hidden="true">
-        <div class="letter-card">
-          <span class="mission-kicker" id="letter-date"></span>
-          <h2 id="letter-title">For Sumila</h2>
-          <p id="letter-message" lang="zh-HK"></p>
-          <div id="memories"></div>
-          <small id="memory-error" role="status"></small>
-          <div class="letter-rule"></div>
-          <p id="letter-notes" class="letter-notes"></p>
-          <button class="letter-button" data-close="letter-modal">Enter Sandbox Mode</button>
-        </div>
-      </div>
-    </div>
-    <script type="module" src="/src/main.js"></script>
-  </body>
+    </section>
+  </main>
+  <footer class="inner">Victoria Harbour Chaos <a href="https://www.openstreetmap.org/copyright">Map data &copy; OpenStreetMap contributors</a></footer>
+  <dialog aria-label="Game screenshot">
+    <button id="close" aria-label="Close" title="Close"><img src="./docs/art/X.svg" alt=""></button>
+    <img id="preview" alt="">
+    <div class="controls"><button id="previous" aria-label="Previous screenshot" title="Previous screenshot"><img src="./docs/art/ArrowLeft.svg" alt=""></button><span id="caption" aria-live="polite"></span><button id="next" aria-label="Next screenshot" title="Next screenshot"><img src="./docs/art/ArrowRight.svg" alt=""></button></div>
+  </dialog>
+</body>
 </html>

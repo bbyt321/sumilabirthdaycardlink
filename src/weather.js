@@ -1,19 +1,22 @@
 import * as THREE from 'three';
+import {skyline,reflectionShader} from './reflections.js';
 
 const common = `
   uniform sampler2D noiseMap;
-  uniform vec3 sky, horizon, sun, water, lightDir;
-  uniform float time, night, harvest, twilight;
+  uniform vec3 sun, lightDir;
+  uniform float time, harvest, twilight;
   varying vec3 world;
-`;
+`+reflectionShader;
 const finish = `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
-export function atmosphere(scene,noise) {
+export function atmosphere(scene,noise,blocks) {
+  const coast=skyline(blocks);
   noise.wrapS=noise.wrapT=THREE.RepeatWrapping;
-  const uniforms={ noiseMap:{value:noise}, time:{value:0}, night:{value:0},harvest:{value:0},twilight:{value:0},
+  const uniforms={ noiseMap:{value:noise},roofMap:{value:coast.texture}, time:{value:0}, night:{value:0},harvest:{value:0},twilight:{value:0},
+    wake:{value:new THREE.Vector4()},
     sky:{value:new THREE.Color()}, horizon:{value:new THREE.Color()}, water:{value:new THREE.Color()},
     sun:{value:new THREE.Color()}, lightDir:{value:new THREE.Vector3()} };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(5400,32,18),new THREE.ShaderMaterial({
@@ -27,10 +30,11 @@ export function atmosphere(scene,noise) {
       float align=max(0.,dot(d,lightDir));
       vec3 color=mix(horizon,sky,1.-exp(-3.7*y));
       vec2 uv=d.xz/(y+.08)*vec2(.075,.113)+vec2(time*.0007,0.);
-      float mist=texture2D(noiseMap,uv).b*.82+texture2D(noiseMap,uv*3.3).b*.18;
-      float clouds=smoothstep(.42,.68,mist)*smoothstep(.03,.23,y);
-      color=mix(color,mix(horizon,vec3(1.4,1.26,1.18),.28*(1.-night)),clouds*.66);
-      color+=(1.-harvest)*sun*(pow(align,7.)*.63+pow(align,120.)*.85+smoothstep(.99961,.99975,align)*5.);
+      float mist=texture2D(noiseMap,uv).b*.72+texture2D(noiseMap,uv*3.3).b*.19+texture2D(noiseMap,uv*8.1).b*.09;
+      float clouds=smoothstep(.43,.72,mist)*smoothstep(.026,.22,y);
+      vec3 cloud=mix(horizon,vec3(1.4,1.26,1.18),.3*(1.-night));
+      color=mix(color,cloud*(.61+smoothstep(.44,.71,mist)*.55),clouds*.84);
+      color+=(1.-harvest)*sun*(pow(align,8.)*.38+pow(align,150.)*.83+smoothstep(.99971,.99984,align)*5.)*(1.-clouds*.56);
       color=mix(color,mix(vec3(.072,.017,.098),vec3(.001,.003,.022),smoothstep(0.,.5,y)),twilight);
       if(harvest>.5){
         float md=distance(d,normalize(vec3(.31,.275,-1.)));
@@ -52,27 +56,39 @@ export function atmosphere(scene,noise) {
     vertexShader:common+`
     void main(){
       world=(modelMatrix*vec4(position,1.)).xyz;
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      vec3 displaced=position;
+      float swell=.025*sin(dot(world.xz,vec2(.53,.77))+time*1.42)+.017*sin(dot(world.xz,vec2(1.13,-.34))-time*1.8);
+      displaced.y+=swell*(1.-smoothstep(8.,68.,length(position.xz)));
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(displaced,1.);
     }`,
     fragmentShader:common+`
+    uniform vec4 wake;
     void main(){
       vec3 view=normalize(cameraPosition-world);
       vec2 p=world.xz;
-      vec2 ripple=texture2D(noiseMap,p*vec2(.026,.055)+time*vec2(.01,.007)).rg-.5;
-      ripple+=texture2D(noiseMap,p.yx*vec2(.10,.045)-time*vec2(.02,.01)).gr*.58-.29;
-      vec3 n=normalize(vec3(ripple.x*.35,1.,ripple.y*.51));
+      vec2 wind=mat2(.86,.51,-.51,.86)*p;
+      vec3 swell=texture2D(noiseMap,wind*vec2(.014,.033)+time*vec2(.005,.012)).rgb;
+      vec2 wave=texture2D(noiseMap,p*vec2(.048,.093)-time*vec2(.012,.03)).rg-.5;
+      vec2 riffle=texture2D(noiseMap,wind.yx*vec2(.31,.165)+time*vec2(.06,-.045)).gr-.5;
+      vec2 ripple=(swell.rg-.5)+wave*.65+riffle*.32;
+      float foam=0.;
+      if(wake.z>0.){
+        vec2 offset=(p-wake.xy)/wake.z;
+        float radius=length(offset+wave*.26+riffle*.18);
+        float band=1.-smoothstep(.48,1.73,radius);
+        float crest=sin(radius*15.-time*5.8+riffle.x*3.4);
+        ripple+=offset*crest*band*.12;
+        foam=band*smoothstep(.79,1.3,crest+riffle.y*1.7)*wake.w*.75;
+      }
+      vec3 n=normalize(vec3(ripple.x*.34,1.,ripple.y*.42));
       vec3 r=reflect(-view,n);
       float f=pow(1.-clamp(dot(n,view),0.,1.),3.);
       float spec=clamp(dot(r,lightDir),0.,1.);
-      vec3 reflected=mix(horizon,sky,clamp(r.y*2.,0.,1.));
-      float u=floor((p.x+r.x*650./max(.2,abs(r.z))+ripple.y*166.+ripple.x*72.)/18.);
-      float h=fract(sin(mod(u,60.)*12.62)*726.1);
-      float tower=1.-smoothstep(.02,.18,abs(r.y)-h*.14);
-      reflected=mix(reflected,water*.65+sky*.17,tower*.68);
-      float shimmer=smoothstep(.59,.92,h+abs(ripple.x))*clamp(.2+2.3*ripple.y,.05,1.);
-      reflected+=mix(vec3(.05,.52,.82),vec3(1.,.54,.22),step(.8,h))*night*tower*shimmer*.42;
-      vec3 color=mix(water,reflected,.26+.65*f);
-      color+=sun*(pow(spec,19.)*.30+pow(spec,350.)*2.7);
+      float shimmer=smoothstep(.045,.24,ripple.y+.32*ripple.x)*(.26+.74*swell.b);
+      vec3 reflected=harbourReflection(r,.018,shimmer);
+      vec3 color=mix(water*(.63+.64*swell.b),reflected,.12+.79*f);
+      color+=sun*(pow(spec,39.)*.19+pow(spec,510.)*(1.65+shimmer*3.));
+      color=mix(color,horizon,foam);
       color=mix(color,horizon,smoothstep(950.,3900.,length(cameraPosition-world)));
       color=mix(color,vec3(.014,.01,.054)+color*.3,twilight);
       color+=harvest*vec3(.86,.41,.069)*(.044+shimmer*.5*pow(max(dot(r,normalize(vec3(.31,.275,-1.))),0.),16.));
@@ -81,6 +97,8 @@ export function atmosphere(scene,noise) {
   }));
   scene.add(sky,sea);
   return {
+    uniforms,
+    wake(p,radius,strength){uniforms.wake.value.set(p.x,p.z,radius,strength);},
     festival(key){uniforms.harvest.value=key==='midAutumn'?1:0;},
     twilight(value){uniforms.twilight.value=value;},
     setTheme(theme,palette) {
@@ -90,9 +108,10 @@ export function atmosphere(scene,noise) {
       uniforms.sky.value.setHex(palette.sky);
       uniforms.horizon.value.setHex(palette.fog);
       uniforms.sun.value.setHex(palette.sun).multiplyScalar(night ? .38 : 1.5);
-      uniforms.lightDir.value.set(.48,theme==='day' ? .76 : .245,-.86).normalize();
+      uniforms.lightDir.value.fromArray(palette.direction).normalize();
     },
     update(camera,time) {
+      coast.update(camera.position);
       uniforms.time.value=time;
       sky.position.copy(camera.position);
       sea.position.set(camera.position.x,-.36,camera.position.z);

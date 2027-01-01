@@ -9,7 +9,7 @@ const apk=process.argv.find(s=>s.endsWith('.apk'));
 const source=process.argv.includes('--source');
 const updates=process.argv.includes('--updates');
 const out='blender_renders';
-const types={'.glb':'model/gltf-binary','.js':'application/javascript','.html':'text/html','.css':'text/css','.webp':'image/webp','.json':'application/json'};
+const types={'.glb':'model/gltf-binary','.js':'application/javascript','.html':'text/html','.css':'text/css','.webp':'image/webp','.json':'application/json','.woff2':'font/woff2'};
 
 async function run(){
   mkdirSync(out,{recursive:true});
@@ -106,6 +106,14 @@ async function run(){
       console.log(name,result);
       await page.screenshot({path:`${out}/${name}.png`,animations:'disabled'});
       assert(result.colors>80,'blank game canvas');
+      const blocked=await page.evaluate(()=>[...document.querySelectorAll('#hud button,#minimap,#stick-zone')].filter(el=>{
+        const r=el.getBoundingClientRect();
+        if(!r.width||!r.height)return false;
+        const min=el.matches('.action-button,#switch-button')?52:44;
+        return r.width<min||r.height<min||r.left<0||r.right>innerWidth||r.top<0||r.bottom>innerHeight||
+          !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }).map(el=>el.id||el.dataset.control));
+      assert.deepEqual(blocked,[],`Unreachable controls in ${name}`);
       if(source)assert(result.calls<100,'draw-call budget');
     }
     async function confirmCharacter(page){
@@ -186,9 +194,22 @@ async function run(){
     await page.setViewportSize({width:640,height:320});
     await snapshot(page,'compact');
     if(source){
+      await page.evaluate(()=>{
+        const g=window.harbour;
+        g.resetPlayerAtPier();g.player.position.copy(g.vehicles[0].position);g.updateCamera(1);g.updateHud();
+      });
+      const ride=page.locator('[data-control=ride]');
+      await ride.tap();
+      await page.waitForFunction(()=>document.querySelector('[data-control=ride]').textContent==='Exit');
+      assert(!await page.isVisible('[data-control=fire]'));
+      assert(!await page.isVisible('[data-control=jump]'));
+      await snapshot(page,'driving');
+      await ride.tap();
+      await page.waitForFunction(()=>!window.harbour.player.userData.mounted);
+      await page.waitForSelector('[data-control=jump]:visible');
       const checks=await page.evaluate(async()=>{
         const g=window.harbour;
-        const {passable,isWater,layout,district,groundAt}=await import('/src/harbour.js');
+        const {passable,isWater,layout,district,groundAt}=await import('/harbour.js');
         const checks={};
         const p=g.player.position;
         const stops=layout.points;

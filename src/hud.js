@@ -2,7 +2,7 @@ import {createElement,Camera,Pause,Sunset,Sun,Moon,PawPrint,ArrowBigUp,Repeat2,C
 import {district,isWater} from './districts.js';
 import {names} from './collection.js';
 import {eggs} from './activities.js';
-import {Droplets,SprayCan,Zap,Crosshair,HeartPulse} from 'lucide';
+import {Droplets,SprayCan,Zap,Crosshair,Heart,ChevronsUpDown} from 'lucide';
 
 export function prepareControls() {
   const find = name=>document.querySelector(name);
@@ -15,7 +15,9 @@ export function prepareControls() {
   icon(find('#photo-button'),Camera,'Photo mode');
   icon(find('#pause-button'),Pause,'Pause');
   icon(find('#objective-arrow'),ArrowUp);
-  icon(find('#hp-icon'),HeartPulse,'Health');
+  icon(find('#hp-icon'),Heart,'Health');
+  icon(find('#swap-icon'),Repeat2);
+  icon(find('#cycle-icon'),ChevronsUpDown);
   icon(find('[data-control=fire]'),Crosshair,'Fire weapon');
   const action=name=>find(`[data-control="${name}"]`);
   const button=(name,symbol,label)=>{
@@ -25,30 +27,34 @@ export function prepareControls() {
   };
   button('jump',ArrowBigUp,'Jump');
   button('cucumber',Bean,'Toss');
-  button('switch',Repeat2,'Swap');
   const avatar=find('#character-avatar');
   const bar=find('#resource-bar');
-  const amount=find('#resource-value');
+  const rideButton=action('ride'),weaponButton=action('weapon');
   let mode,stamina;
   return {
-    weapon(i,label){icon(find('[data-control=weapon]'),[Droplets,SprayCan,Zap][i],`Change weapon · ${label}`);},
+    weapon(i,label){
+      icon(find('#weapon-icon'),[Droplets,SprayCan,Zap][i]);
+      weaponButton.title=`Change weapon · ${label}`;
+      weaponButton.setAttribute('aria-label',weaponButton.title);
+    },
     theme(key){icon(find('#theme-button'),{day:Sun,night:Moon,sunset:Sunset}[key],'Cycle time of day');},
-    status(dog,ride,value){
+    status(dog,ride,value,canRide){
+      rideButton.hidden=!ride&&!canRide;
       const key=ride?.type||(dog?names.dog:names.shark);
       if(key!==mode){
         mode=key;
         icon(avatar,ride?(ride.isBoat?Ship:CarFront):dog?Dog:Fish);
         avatar.className='character-avatar '+(dog?'dog-avatar':'shark-avatar');
         find('#character-name').textContent=ride?key.toUpperCase().replace('-',' '):key;
-        find('#resource-label').textContent=dog&&!ride?'Stamina':'Boost';
+        bar.parentElement.setAttribute('aria-label',dog&&!ride?'Stamina':'Boost');
         button('action',ride?Volume2:dog?PawPrint:Waves,ride?'Honk':dog?'Bork':'Tail Slap');
         button('ride',ride?LogOut:CarFront,ride?'Exit':'Ride');
-        action('jump').disabled=Boolean(ride);
+        action('jump').hidden=action('fire').hidden=Boolean(ride);
       }
       if(stamina!==Math.round(value)){
         stamina=Math.round(value);
         bar.style.transform=`scaleX(${stamina/100})`;
-        amount.textContent=stamina;
+        bar.parentElement.setAttribute('aria-valuenow',stamina);
       }
     }
   };
@@ -87,6 +93,17 @@ export function drawMap(game,layout) {
     const k=Math.min(1,94/(Math.hypot(dx,dz)*scale));
     point({position:{x:player.x+k*dx,z:player.z+k*dz}},'#ff73c4',11);
   }
+  ctx.restore();
+  ctx.save();
+  ctx.translate(110,110);
+  ctx.rotate(game.cameraYaw);
+  ctx.strokeStyle='#fff9daaa';ctx.lineWidth=2;
+  for(let i=0;i<32;i++){
+    ctx.beginPath();ctx.moveTo(0,-108);ctx.lineTo(0,i%8?-103:-99);ctx.stroke();ctx.rotate(Math.PI/16);
+  }
+  ctx.translate(0,-84);ctx.rotate(-game.cameraYaw);
+  ctx.font='bold 21px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.lineWidth=5;ctx.strokeStyle='#10212b';ctx.fillStyle='#fff9df';ctx.strokeText('N',0,0);ctx.fillText('N',0,0);
   ctx.restore();
   ctx.save();
   ctx.translate(110,110);

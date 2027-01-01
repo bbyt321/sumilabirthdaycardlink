@@ -8,6 +8,8 @@ The editable sources are `blender_scripts/Victoria Harbour.blend` and `blender_s
 
 The generation environment used Python 3.11 with `bpy==4.5.3`, `numpy==1.26.4` and `Pillow==11.3.0`. The compression step uses `@gltf-transform/core`, `@gltf-transform/extensions` and `@gltf-transform/functions` at 4.2.1 plus `meshoptimizer` at 0.23.0. These authoring dependencies are separate from the Android build.
 
+`blender_scripts/detail_maps.py` bakes the three seamless 512-pixel lossless WebP textures directly into this directory. Run it independently with NumPy and Pillow when changing the surface detail. `granite` and `asphalt` store the two slopes, brightness and roughness in RGBA order. `wear` stores scratches, paint chips, stains and timber grain. The renderer reads these as linear data, with no sRGB conversion. `src/reflections.js` builds a 1024-sample skyline profile from the offline building footprints. This approximates the large reflected shapes without rendering a second camera view.
+
 Map processing also uses `osmium==4.2.0`, `pyproj==3.7.2`, `shapely==2.1.2` and `mapbox-earcut==1.0.3`. The APK build uses the prepared data and does not need those packages. The game works entirely offline.
 
 ## Geographic sources
@@ -29,6 +31,7 @@ To generate the editable scenes and models from the included database, run from 
 ```sh
 ~/.local/share/vhc-blender/runtime/bin/python blender_scripts/harbour.py --preview
 ~/.local/share/vhc-blender/runtime/bin/python blender_scripts/companions.py
+~/.local/share/vhc-blender/runtime/bin/python blender_scripts/detail_maps.py
 NODE_PATH="$HOME/.local/share/vhc-blender/node_modules" node blender_scripts/pack.cjs
 ```
 

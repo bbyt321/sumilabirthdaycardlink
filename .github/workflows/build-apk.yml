@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v6
@@ -25,14 +25,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'build-tools;35.0.0' 'platforms;android-35'
-      - run: node --test tests/updates.test.js
+      - name: Use the runner's Android SDK
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-35'
+          fi
       - run: node scripts/package-apk.js --verify
       - uses: pnpm/action-setup@v4
         with:
           version: 11.25.0
       - run: pnpm install --frozen-lockfile
+      - run: pnpm test
       - name: Compile Android to check the source build
         run: pnpm run android:build
       - name: Upload the verified APK
@@ -41,10 +44,8 @@ jobs:
           name: victoria-harbour-chaos
           path: docs/*.apk
           if-no-files-found: error
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: docs
 
+  # GitHub Pages publishes main directly. This job only publishes the signed release.
   release:
     needs: verify
     runs-on: ubuntu-latest
@@ -64,18 +65,3 @@ jobs:
           else
             gh release create "v$version" "docs/$apk" --target "$GITHUB_SHA" --title "Victoria Harbour Chaos $version" --generate-notes
           fi
-
-  pages:
-    needs: release
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    steps:
-      - uses: actions/configure-pages@v5
-      - id: publish
-        uses: actions/deploy-pages@v4

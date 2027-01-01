@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GAME_CONFIG } from '../config.js';
 import { InputManager } from './input.js';
 import { loadHarbour, passable, stopCamera, isWater, layout, groundAt, district } from './harbour.js';
@@ -13,6 +14,7 @@ import { bindFestivals,photoMode } from './panel.js';
 import { bindReminders } from './reminders.js';
 import { Crowd,Combat,weapons } from './crowd.js';
 import './style.css';
+import './hud.css';
 
 const TAU = Math.PI * 2;
 const places=layout.points;
@@ -21,9 +23,12 @@ const SPAWN = new THREE.Vector3(places.spawn[0],0,places.spawn[1]);
 const THEME_ORDER = ['day', 'sunset', 'night'];
 const THEME_LABELS = { day: 'DAY', sunset: 'SUNSET', night: 'NIGHT' };
 const THEME_COLORS = {
-  day: { sky: 0x448ddb, fog: 0xc0e4f7, water: 0x157789, sun: 0xfff0cd, hemi: 0xe1f4ff, intensity: 2.55 },
-  sunset: { sky: 0x596eb6, fog: 0xffbb90, water: 0x17536b, sun: 0xffb35c, hemi: 0xffe5d0, intensity: 3.15 },
-  night: { sky: 0x07102d, fog: 0x223356, water: 0x05253c, sun: 0xb8d2ff, hemi: 0x9dbbeb, intensity: 1.05 }
+  day: { sky:0x347ac4, fog:0xbcdceb, water:0x126677, sun:0xffefd6, hemi:0xc3e0ff, bounce:0xbba890,
+    direction:[.48,.92,-.86], intensity:3.32, fill:1.79 },
+  sunset: { sky:0x475a9c, fog:0xffbb91, water:0x144758, sun:0xffab62, hemi:0xc7d5ff, bounce:0xc49582,
+    direction:[.48,.19,-.86], intensity:3.72, fill:1.68 },
+  night: { sky:0x081434, fog:0x243860, water:0x06283a, sun:0xc4dbff, hemi:0xaac9ff, bounce:0x94777f,
+    direction:[.48,.49,-.86], intensity:1.03, fill:1.04 }
 };
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -43,6 +48,12 @@ function basicMaterial(color, options = {}) {
 function box(width, height, depth, mat, x = 0, y = 0, z = 0) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), mat);
   mesh.position.set(x, y, z);
+  return mesh;
+}
+
+function rounded(w,h,d,r,mat,x,y,z=0){
+  const mesh=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,1,r),mat);
+  mesh.position.set(x,y,z);
   return mesh;
 }
 
@@ -157,7 +168,8 @@ function createKappa(position, role = 'land') {
   const skin = material(0x78a36c, { roughness: 0.9 });
   const shell = material(0x456f61, { roughness: 0.88 });
   const vest = material(0x253e4a, { roughness: 0.7 });
-  const hiVis = material(0xe4bd55, { roughness: 0.66 });
+  const hiVis = material(0xe4bd55, { roughness: 0.48 });
+  const brass = material(0xe6bf61, { roughness:.24,metalness:.62 });
   const dark = material(0x1d272b, { roughness: 0.72 });
   group.position.set(position.x, 0, position.z);
   group.add(sphere(0.55, skin, [0.8, 1.15, 0.8], 0, 1.55, 0));
@@ -165,7 +177,7 @@ function createKappa(position, role = 'land') {
   const shellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 10, 0, TAU, 0, Math.PI / 2), shell);
   shellMesh.position.set(0, 1.75, 0.5);
   group.add(shellMesh);
-  group.add(box(.91,.79,.48,vest,0,1.49,-.35));
+  group.add(rounded(.91,.79,.48,.09,vest,0,1.49,-.35));
   for(const side of [-1,1]){
     group.add(box(.105,.64,.05,hiVis,side*.316,1.53,-.6));
     group.add(box(.24,.18,.053,dark,side*.19,1.37,-.61));
@@ -173,24 +185,28 @@ function createKappa(position, role = 'land') {
   }
   group.add(box(0.12, 0.55, 0.48, hiVis, -0.44, 1.52, -0.36));
   group.add(box(0.12, 0.55, 0.48, hiVis, 0.44, 1.52, -0.36));
-  group.add(box(.91,.15,.88,dark,0,1.22,0),box(.19,.14,.064,hiVis,0,1.22,-.465));
+  group.add(rounded(.91,.15,.88,.07,dark,0,1.22),box(.19,.14,.064,brass,0,1.22,-.465));
   group.add(box(.2,.28,.1,dark,.35,1.56,-.586),box(.035,.21,.04,dark,.41,1.78,-.6));
-  group.add(sphere(.119,hiVis,[.94,1.15,.28],-.145,1.694,-.628));
+  group.add(sphere(.119,brass,[.94,1.15,.28],-.145,1.694,-.628));
+  for(let i=0;i<4;i++)group.add(box(.12,.014,.012,vest,.35,1.53+i*.031,-.641));
   group.add(cylinder(.51,.5,.17,vest,0,2.946,0,18),box(.79,.052,.39,vest,0,2.87,-.42));
-  group.add(box(.142,.14,.03,hiVis,0,2.975,-.505));
+  group.add(sphere(.085,brass,[.9,1,.26],0,2.975,-.505));
   group.add(box(.78,.097,.045,dark,0,2.771,-.438));
   group.add(box(.22,.092,.049,hiVis,0,2.774,-.462));
   const dish = cylinder(0.42, 0.5, 0.08, material(0x91aa7a, { roughness: 0.5 }), 0, 3.08, 0, 16);
   group.add(dish);
   const dishWater = cylinder(0.34, 0.34, 0.025, material(0x62c5c0, { transparent: true, opacity: 0.84, roughness: 0.22, metalness: 0.2 }), 0, 3.132, 0, 16);
   group.add(dishWater);
-  [-0.25, 0.25].forEach((x) => group.add(sphere(0.09, dark, [1, 1, 0.5], x, 2.46, -0.49)));
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.42, 4), hiVis);
-  beak.position.set(0, 2.38, -0.58);
-  beak.rotation.x = -Math.PI / 2;
-  group.add(beak);
+  const iris=material(0x132528,{roughness:.17}),glint=basicMaterial(0xffffe5);
+  for(const side of [-1,1]){
+    const x=.209*side;
+    group.add(sphere(.106,skin,[1.16,1.27,.75],x,2.478,-.441),
+      sphere(.085,iris,[1,1.12,.62],x,2.46,-.498),sphere(.022,glint,[1,1,.55],x-.02,2.49,-.548));
+  }
+  group.add(sphere(.18,hiVis,[1.17,.47,1.12],0,2.338,-.549),
+    sphere(.16,dark,[1.1,.16,1.01],0,2.291,-.57),sphere(.16,hiVis,[1.1,.34,.97],0,2.26,-.551));
   [-0.28, 0.28].forEach((x) => {
-    const leg = sphere(0.18, skin, [0.8, 1.5, 0.8], x, 0.66, 0);
+    const leg = sphere(0.18, skin, [0.8, 2.76, 0.8], x, 0.64, 0);
     group.add(leg);
   });
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), basicMaterial(role === 'sea' ? 0x4bc9ed : 0xf05f5d));
@@ -202,7 +218,7 @@ function createKappa(position, role = 'land') {
     rest.add(sphere(.25,skin,[.76,1.67,.9],sign*.56,1.55,0));
     const arm=sphere(.24,skin,[.84,.94,1.92],sign*.37,1.73,-.6);
     arm.rotation.y=sign*.4;arms.add(arm);
-    group.add(sphere(.24,skin,[.94,.56,1.45],sign*.28,.31,-.11));
+    group.add(sphere(.24,skin,[.94,.62,1.45],sign*.28,.151,-.11));
   }
   if(role==='sea') {
     group.add(box(2.15,.6,4.4,vest,0,.04,0));
@@ -230,13 +246,13 @@ function hull(length,width,height,color) {
     if(pos.getY(i)<.01)pos.setXYZ(i,pos.getX(i)*.79,0,pos.getZ(i)*.78);
   }
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo,material(color));
+  return new THREE.Mesh(geo,material(color,{roughness:.46,metalness:.23}));
 }
 
 function createFerry(name, color = 0xfff2db) {
   const group = new THREE.Group();
   group.name = name;
-  const white=material(color),green=material(0x146453),glass=material(0x193941);
+  const white=material(color,{roughness:.5,metalness:.17}),green=material(0x146453,{roughness:.4,metalness:.27}),glass=material(0x102630,{roughness:.16,metalness:.025});
   group.add(hull(22,5.7,1.45,0x214842));
   for(const y of [1.48,3.06]){
     group.add(box(18.5,.23,4.8,white,0,y));
@@ -249,6 +265,12 @@ function createFerry(name, color = 0xfff2db) {
   group.add(cylinder(.53,.6,2,green,0,5.57,0,12));
   group.add(cylinder(.55,.55,.28,white,0,6.41,0,12));
   for(const side of [-1,1]){
+    group.add(box(19,.17,.12,green,0,1.25,side*2.57));
+    for(const y of [1.54,3.12]){
+      for(const h of [.32,.64])group.add(box(18.25,.047,.047,white,0,y+h,side*2.33));
+      for(let i=-9;i<=9;i+=2)group.add(box(.056,.7,.056,white,i,y+.34,side*2.33));
+    }
+    group.add(sphere(.105,basicMaterial(side<0?0xff3321:0x34eeb4),[1,1,1],7.62,4.74,side*2.14));
     group.add(cylinder(.06,.06,3.4,white,5*side,6,0,8));
     for(let i=0;i<3;i++)group.add(new THREE.Mesh(new THREE.TorusGeometry(.26,.08,6,12),material(0xd6532d)).translateX(i*5-5).translateY(3.4).translateZ(side*2.22));
   }
@@ -284,34 +306,80 @@ function createJunkBoat() {
   return group;
 }
 
+function coachwork(group,taxi,paint,glass,chrome,rubber){
+  const white=basicMaterial(0xfff1c6),red=basicMaterial(0xe22418);
+  const rim=material(0x53606b,{roughness:.35,metalness:.48});
+  group.add(rounded(4.27,.59,1.74,.16,paint,0,.652),
+    rounded(4.04,.16,1.69,.06,rubber,0,.349),rounded(2.38,.095,1.63,.042,chrome,-.134,.95));
+  // Glass narrows at the roof and rakes back from the hood.
+  if(taxi){
+    const cabin=new THREE.BoxGeometry(2.55,.54,1.57);
+    const pos=cabin.attributes.position;
+    for(let i=0;i<pos.count;i++)if(pos.getY(i)>0)pos.setXYZ(i,pos.getX(i)*.61-.13,pos.getY(i),pos.getZ(i)*.86);
+    cabin.computeVertexNormals();
+    const windows=new THREE.Mesh(cabin,glass);windows.position.set(-.155,1.207,0);
+    group.add(windows,rounded(1.76,.112,1.44,.054,chrome,-.285,1.473),
+      rounded(.32,.16,.62,.043,white,-.23,1.608));
+  }else{
+    // Open cabin, separate seats and windscreen for the convertible.
+    group.add(rounded(1.75,.115,1.45,.055,rubber,-.21,.971));
+    const windscreen=box(.042,.64,1.48,glass,.9,1.181);
+    windscreen.rotation.z=.74;group.add(windscreen);
+    for(const s of [-1,1])group.add(rounded(.19,.36,.54,.08,rubber,-.33,1.127,s*.335),
+      rounded(.145,.19,.33,.05,rubber,-.36,1.36,s*.335));
+  }
+  for(const side of [-1,1]){
+    if(taxi){
+      for(const [base,top] of [[-1.43,-1.063],[-.23,-.23],[1.12,.493]]){
+        const axis=new THREE.Vector3(top-base,.54,-side*.11);
+        const post=box(.081,axis.length(),.062,paint,(base+top)/2,1.207,.732*side);
+        post.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis.normalize());group.add(post);
+      }
+    }
+    group.add(box(3.94,.037,.027,chrome,0,.724,.871*side),
+      box(.018,.44,.018,rubber,-.17,.676,.872*side),
+      rounded(.235,.127,.19,.05,paint,.85,1.08,.932*side),box(.015,.083,.135,glass,.726,1.08,.935*side),
+      rounded(.095,.158,.45,.046,white,2.108,.737,.56*side),
+      rounded(.089,.175,.448,.037,red,-2.112,.722,.56*side),
+      box(.035,.058,.32,white,-2.159,.688,.564*side));
+    for(const x of taxi?[-.9,.056]:[.056])group.add(rounded(.186,.035,.032,.012,chrome,x,.812,.87*side));
+    for(const x of [-1.35,1.35]){
+      const arch=new THREE.Mesh(new THREE.TorusGeometry(.343,.043,6,16,Math.PI),rubber);
+      arch.position.set(x,.338,.865*side);group.add(arch);
+      for(const [r,depth,offset,mat] of [[.212,.026,.952,rim],[.08,.046,.973,chrome],[.046,.022,.997,rubber]]){
+        const hub=cylinder(r,r,depth,mat,x,.331,side*offset,18);hub.rotation.x=Math.PI/2;group.add(hub);
+      }
+      for(let i=0;i<6;i++){
+        const a=i*TAU/6;
+        const spoke=box(.153,.045,.021,chrome,x+.13*Math.cos(a),.331+.13*Math.sin(a),.97*side);
+        spoke.rotation.z=a;group.add(spoke);
+      }
+    }
+  }
+  group.add(rounded(.067,.222,.715,.03,rubber,2.124,.724),box(.041,.132,.456,material(0xffb520),-2.135,.68),
+    box(.05,.126,.457,chrome,2.145,.49));
+  for(let i=0;i<4;i++)group.add(box(.018,.012,.674,chrome,2.162,.652+i*.049));
+}
+
 function createVehicle(type, position) {
   const group = new THREE.Group();
   group.position.set(position.x, 0, position.z);
   const isBoat = type === 'boat' || type === 'police-boat';
-  const bodyMaterial = material(type === 'taxi' ? 0xd65045 : type === 'convertible' ? 0x4d8e9d : type === 'police-boat' ? 0x274a56 : 0x87908f, { roughness: 0.6, metalness: 0.15 });
-  const black=material(0x16202a),chrome=material(0xc9d7db),glass=material(0x376071);
+  const bodyMaterial = material(type === 'taxi' ? 0xd72924 : type === 'convertible' ? 0x247d91 : type === 'police-boat' ? 0x274a56 : 0x87908f, { roughness:.31,metalness:.24 });
+  const black=material(0x2a3034,{roughness:.81,metalness:0}),chrome=material(0xc9d7db,{roughness:.23,metalness:.7}),glass=material(0x10202c,{roughness:.14,metalness:.04});
   const scooter=type==='scooter';
   if (!isBoat) {
     if(scooter){
-      group.add(box(1.43,.28,.55,bodyMaterial,0,.44),box(.4,.7,.5,bodyMaterial,.61,.86),box(.94,.18,.53,black,-.22,.83));
-      group.add(box(.18,.095,.87,black,.64,1.26),box(.57,.54,.6,material(0xf99e39),-.79,1.01));
+      group.add(rounded(1.43,.28,.55,.127,bodyMaterial,0,.44),rounded(.4,.7,.5,.15,bodyMaterial,.61,.86),rounded(.94,.18,.53,.08,black,-.22,.83));
+      group.add(box(.18,.095,.87,black,.64,1.26),rounded(.57,.54,.6,.079,material(0xf99e39),-.79,1.01),
+        sphere(.125,basicMaterial(0xffebcb),[.58,1,1],.793,1.074,0));
     }else{
-      group.add(box(4.24,.62,1.76,bodyMaterial,0,.67));
-      group.add(box(2.45,.52,1.54,glass,-.13,1.18));
-      group.add(box(2.12,.105,1.59,type==='taxi'?chrome:bodyMaterial,-.19,1.49));
-      for (const x of [-1.29,-.08,1.02])group.add(box(.1,.52,1.6,bodyMaterial,x,1.2));
-      for (const side of [-1,1]){
-        group.add(box(4.21,.08,1.79,chrome,0,.63),box(.11,.17,.45,chrome,2.1,.78,.56*side));
-        group.add(box(.09,.22,.45,material(0xdd1c1b),-2.13,.76,.59*side));
-        group.add(box(.23,.13,.19,black,.91,1.13,.94*side));
-      }
-      group.add(box(.08,.24,.76,black,2.13,.74));
-      group.add(box(.13,.17,.48,material(0xffca53),-2.1,.71));
+      coachwork(group,type==='taxi',bodyMaterial,glass,chrome,black);
     }
     for(const x of [-1,1]) for(const side of scooter?[0]:[-1,1]) {
-      for(const hub of [false,true]) {
-        const r=hub?.18:.31;
-        const wheel=cylinder(r,r,hub?.254:.25,hub?chrome:black,x*(scooter?.72:1.35),.33,side*.82,14);
+      for(const hub of scooter?[false,true]:[false]) {
+        const r=hub?.18:.33;
+        const wheel=cylinder(r,r,hub?.254:.25,hub?chrome:black,x*(scooter?.72:1.35),.33,side*.82,20);
         wheel.rotation.x=Math.PI/2;
         group.add(wheel);
       }
@@ -319,12 +387,16 @@ function createVehicle(type, position) {
   } else {
     const body=hull(5.9,2.3,1.16,type==='boat'?0xf1eae1:0x225575);
     body.position.y=-.78;
-    group.add(body,box(4.2,.19,2.06,bodyMaterial,-.24,.38),box(1.8,.72,1.53,glass,-.22,.79));
-    group.add(box(2.14,.13,1.73,chrome,-.22,1.18));
+    group.add(body,rounded(4.2,.19,2.06,.086,bodyMaterial,-.24,.38),rounded(1.8,.72,1.53,.105,glass,-.22,.79));
+    group.add(rounded(2.14,.13,1.73,.061,chrome,-.22,1.18));
+    for(const s of [-1,1]){
+      group.add(box(3.78,.04,.045,chrome,-.24,.788,s*.979));
+      for(const x of [-2,-1.12,-.27,.59,1.56])group.add(box(.044,.335,.044,chrome,x,.62,s*.979));
+      for(const x of [-1.07,-.22,.63])group.add(box(.075,.69,.045,bodyMaterial,x,.787,s*.765));
+    }
     group.add(box(0.18, 1.8, 0.18, material(0x1d3840), 0, 1.8, 0));
     group.add(box(1.6, 0.1, 0.1, basicMaterial(type === 'police-boat' ? 0xf26a63 : 0xf4d36c), 0, 2.55, 0));
   }
-  if (type === 'taxi') group.add(box(0.29, 0.18, 0.63, basicMaterial(0xffefbd), 0, 1.64, 0));
   group.userData = { type, speed: isBoat ? 25 : scooter?13:19, mounted: false, isBoat };
   return batchActor(group);
 }
@@ -483,7 +555,7 @@ class HarbourGame {
     this.onResize();
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -601,7 +673,9 @@ class HarbourGame {
 
   bindUI() {
     window.addEventListener('resize', () => this.onResize());
-    document.querySelector('#switch-button').addEventListener('click', () => this.switchCharacter());
+    document.querySelector('#switch-button').addEventListener('click', event=>{
+      if(event.detail===0)this.switchCharacter(); // Keyboard and assistive clicks have no pointerdown.
+    });
     document.querySelector('#theme-button').addEventListener('click', () => this.cycleTheme());
     document.querySelector('#photo-button').addEventListener('click', () => photoMode(this,true));
     document.addEventListener('pointerdown',()=>this.audio.ensure(),{once:true});
@@ -717,13 +791,14 @@ class HarbourGame {
     const palette = THEME_COLORS[theme];
     this.scene.background = new THREE.Color(palette.sky);
     this.scene.fog.color.setHex(palette.fog);
-    this.scene.fog.density = theme === 'night' ? .00052 : theme === 'sunset' ? .00061 : .00048;
+    this.scene.fog.density = theme === 'night' ? .00048 : theme === 'sunset' ? .00054 : .00046;
     this.sun.color.setHex(palette.sun);
     this.sun.intensity = palette.intensity;
     this.hemi.color.setHex(palette.hemi);
-    this.hemi.intensity = theme === 'night' ? 1.25 : 2.12;
+    this.hemi.groundColor.setHex(palette.bounce);
+    this.hemi.intensity = palette.fill;
     this.world.setTheme(theme,palette);
-    this.renderer.shadowMap.needsUpdate=true;
+    this.updateSun();
     this.controls.theme(theme);
     this.saveState();
   }
@@ -795,6 +870,15 @@ class HarbourGame {
     this.showToast('Cucumber distraction deployed');
   }
 
+  nearbyRide(){
+    let nearest=null,best=7;
+    for(const vehicle of this.vehicles){
+      const distance=flatDistance(vehicle.position,this.player.position);
+      if(distance<=best){best=distance;nearest=vehicle;}
+    }
+    return nearest;
+  }
+
   tryRide() {
     const current = this.player.userData.mounted;
     if (current) {
@@ -810,22 +894,19 @@ class HarbourGame {
       this.showToast('Vehicle parked');
       return;
     }
-    const nearest = this.vehicles.reduce((best, vehicle) => {
-      const distance = flatDistance(vehicle.position, this.player.position);
-      return distance < best.distance ? { vehicle, distance } : best;
-    }, { vehicle: null, distance: 999 });
-    if (!nearest.vehicle || nearest.distance > 7) {
+    const nearest=this.nearbyRide();
+    if (!nearest) {
       this.showToast('Move closer to a ride');
       return;
     }
-    this.player.userData.mounted = nearest.vehicle;
-    nearest.vehicle.userData.mounted = true;
+    this.player.userData.mounted = nearest;
+    nearest.userData.mounted = true;
     this.velocity.setScalar(0);
-    this.player.position.copy(nearest.vehicle.position);
+    this.player.position.copy(nearest.position);
     this.player.userData.vertical=this.player.userData.verticalVelocity=0;
     this.player.visible=false;
     this.audio.horn();
-    this.showToast(nearest.vehicle.userData.isBoat ? 'Harbour boat boarded' : 'Ride boarded');
+    this.showToast(nearest.userData.isBoat ? 'Harbour boat boarded' : 'Ride boarded');
   }
 
   jump() {
@@ -958,9 +1039,11 @@ class HarbourGame {
     }
     this.player.position.y = data.vertical+(inSea && !mounted ? (isDog?-.573:-.474)+Math.sin(this.time*3)*.012 : ground+.003);
     this.contact.position.set(p.x,ground+.009,p.z);
-    this.contact.visible=!inSea;
+    this.contact.visible=!inSea&&!mounted;
     this.contact.material.opacity=Math.max(.08,1-data.vertical*.34);
-    this.contact.scale.setScalar(mounted ? 1.68 : isDog?.258:.395);
+    this.contact.scale.setScalar(isDog?.258:.395);
+    const radius=mounted?.userData.isBoat?1.9:isDog?.36:.49;
+    this.world.wake(p,inSea&&data.vertical<.1?radius:0,.11+.34*moveAmount);
     this.player.userData.actionCooldown = Math.max(0, this.player.userData.actionCooldown - dt);
     if(this.input.consume('weapon'))this.combat.select((this.combat.index+1)%weapons.length);
     if(this.input.consume('fire')||this.input.isDown('fire'))this.combat.fire();
@@ -1082,10 +1165,13 @@ class HarbourGame {
 
   updateHud() {
     const isDog = this.state.character === 'dog';
-    this.controls.status(isDog,this.player.userData.mounted?.userData,this.state.resource??100);
+    this.controls.status(isDog,this.player.userData.mounted?.userData,this.state.resource??100,this.nearbyRide());
     if(this.lastWanted!==this.state.wanted){
       this.lastWanted=this.state.wanted;
-      document.querySelector('#wanted-stars').innerHTML = formatStars(this.state.wanted);
+      const stars=document.querySelector('#wanted-stars');
+      stars.hidden=!this.state.wanted;
+      stars.setAttribute('aria-label',`Wanted level ${this.state.wanted} of 5`);
+      stars.innerHTML=formatStars(this.state.wanted);
     }
     const count = this.state.missions.filter(Boolean).length;
     const nextIndex = this.state.missions.findIndex((complete) => !complete);
@@ -1125,10 +1211,7 @@ class HarbourGame {
   updateSun() {
     const p=this.player.position;
     this.sun.target.position.set(Math.round(p.x*4)/4,p.y,Math.round(p.z*4)/4);
-    this.sun.position.copy(this.sun.target.position);
-    this.sun.position.x+=47;
-    this.sun.position.y+=this.theme==='sunset'?58:110;
-    this.sun.position.z-=74;
+    this.sun.position.fromArray(THEME_COLORS[this.theme].direction).normalize().multiplyScalar(135).add(this.sun.target.position);
     this.renderer.shadowMap.needsUpdate=true;
     this.nextShadow=this.time+(this.graphicsHigh ? 0 : .08);
   }
@@ -1165,6 +1248,7 @@ class HarbourGame {
     this.updateWorld(dt);
     this.festivals.update(dt);
     this.updateKappas(dt);
+    this.contact.updateNearby(this);
     this.effects.update(dt,this);
     this.updateCamera(dt);
     this.combat.update();

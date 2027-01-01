@@ -5,6 +5,25 @@ import dogUrl from '../assets/models/pomeranian.glb?url';
 import sharkUrl from '../assets/models/blahaj.glb?url';
 import {names} from './collection.js';
 
+// Shade fine fibres at grazing angles. The lighting follows the animated normals
+// and the current sky instead of leaving the white coat self-lit at night.
+function cloth(m){
+  const fleece=m.name==='Fleece';
+  m.emissive.set(0);
+  if(fleece)m.normalScale.multiplyScalar(1.65);
+  m.roughness=fleece?.66:.86;
+  m.map.anisotropy=2;
+  m.onBeforeCompile=s=>{
+    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+      float edge=1.-clamp(abs(dot(normalize(vViewPosition),normal)),0.,1.);
+      float nap=clamp((sampledDiffuseColor.g-.893)*2.,-.23,.18);
+      outgoingLight*=1.+nap*.43;
+      outgoingLight+=edge*edge*(.24*reflectedLight.indirectDiffuse+.052*diffuseColor.rgb);
+      #include <opaque_fragment>
+    `);
+  };
+}
+
 function prepare({scene}, name) {
   const bones = {};
   scene.name=name;
@@ -21,11 +40,20 @@ function prepare({scene}, name) {
       m.side=THREE.DoubleSide;
       m.transparent=false;
       m.depthWrite=true;
-      m.alphaTest=.48;
+      m.alphaTest=.41;
       obj.castShadow=false;
-      m.emissive.setRGB(.17,.145,.11);
     }
-    if(m.name==='Coat')m.emissive.setRGB(.078,.068,.053);
+    if(['Coat','Plume','Fleece'].includes(m.name))cloth(m);
+    if(m.name.startsWith('Gloss')){
+      m.roughness=.12;
+      m.onBeforeCompile=s=>{
+        s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+          vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+          outgoingLight+=vec3(.046,.077,.105)*smoothstep(.08,.55,ray.y);
+          #include <opaque_fragment>
+        `);
+      };
+    }
     if(m.name.startsWith('Detail'))m.side=THREE.DoubleSide;
   });
   scene.userData.bones=bones;

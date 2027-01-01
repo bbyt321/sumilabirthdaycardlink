@@ -140,6 +140,7 @@ export class Combat {
     this.bar.frustumCulled=false;this.bar.count=0;game.scene.add(this.bar);
     this.background=new THREE.Color(0x311e2b);this.fill=new THREE.Color(0xf23e55);
     this.playerBar=document.querySelector('#health-bar');this.label=document.querySelector('#weapon-name');
+    this.healthText=document.querySelector('#health-value');
     this.select(0);
   }
   select(i){
@@ -199,6 +200,7 @@ export class Combat {
     const hp=Math.ceil(this.health);
     if(hp!==this.lastHP){
       this.lastHP=hp;this.playerBar.style.transform=`scaleX(${hp/100})`;
+      this.healthText.textContent=hp;
       this.playerBar.parentElement.setAttribute('aria-valuenow',hp);
     }
     for(let i=0;i<3;i++){

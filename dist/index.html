@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#0b151d" />
     <meta name="description" content="Victoria Harbour Chaos Birthday Edition" />
     <title>Victoria Harbour Chaos</title>
-    <script type="module" crossorigin src="/assets/index-CUUgmwHQ.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-B3A0Gkll.css">
+    <script type="module" crossorigin src="/assets/index-B1RX080o.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BxTC7Byn.css">
   </head>
   <body>
     <div id="app">
@@ -29,10 +29,6 @@
 
       <div id="hud" class="hud hidden">
         <header class="topbar">
-          <div class="brand-lockup">
-            <span class="brand-kicker">Victoria Harbour</span>
-            <strong>Chaos District</strong>
-          </div>
           <div class="top-actions">
             <button id="theme-button" class="icon-button" title="Cycle time of day" aria-label="Cycle time of day">SUNSET</button>
             <button id="photo-button" class="icon-button" title="Photo mode" aria-label="Photo mode">PHOTO</button>
@@ -42,47 +38,32 @@
 
         <section class="mission-strip" aria-live="polite">
           <span id="objective-arrow" class="mission-dot" aria-hidden="true">↑</span>
-          <div>
-            <span class="mission-kicker">Victoria Harbour</span>
+          <div class="objective">
             <strong id="objective-text">Explore Central Harbourfront</strong>
-            <small id="objective-distance">Follow the golden marker</small>
+            <div class="objective-stats"><span id="objective-distance"></span><span id="mission-count" class="mission-count"></span></div>
           </div>
-          <span id="mission-count" class="mission-count">0 / 4</span>
         </section>
 
-        <aside class="character-panel panel-glass">
-          <div id="character-avatar" class="character-avatar dog-avatar">POM</div>
-          <div class="character-copy">
-            <span class="mission-kicker">Companion</span>
+        <aside class="character-panel">
+          <button id="switch-button" data-control="switch" aria-label="Switch companion" title="Switch companion">
+            <span id="character-avatar" class="character-avatar dog-avatar"></span>
+            <span id="swap-icon"></span>
+          </button>
+          <div id="vitals">
             <strong id="character-name">小波（白松鼠狗）</strong>
-            <span id="character-state">Land specialist</span>
+            <span id="hp-icon"></span><span id="health-value">100</span>
+            <div role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="health-bar"></span></div>
+            <div class="resource-track" role="progressbar" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="resource-bar"></span></div>
           </div>
-          <button id="switch-button" class="round-button" title="Switch character" aria-label="Switch character">C</button>
         </aside>
 
-        <div class="wanted-panel panel-glass">
-          <span class="mission-kicker">Kappa alert</span>
-          <div id="wanted-stars" class="wanted-stars" aria-label="Wanted level"></div>
-        </div>
-
-        <div class="resource-panel panel-glass">
-          <div class="resource-row"><span id="resource-label">Stamina</span><span id="resource-value">100</span></div>
-          <div class="resource-track"><span id="resource-bar"></span></div>
-        </div>
-        <div id="vitals">
-          <span id="hp-icon"></span><div role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="health-bar"></span></div>
-          <span id="weapon-name"></span>
-        </div>
+        <div id="wanted-stars" class="wanted-stars" role="img" aria-label="Wanted level" hidden></div>
         <div id="weapon-controls">
-          <button data-control="weapon" class="icon-button" aria-label="Change weapon"></button>
+          <button data-control="weapon" class="icon-button" aria-label="Change weapon"><span id="weapon-icon"></span><span id="weapon-name"></span><span id="cycle-icon"></span></button>
           <button data-control="fire" class="icon-button" aria-label="Fire weapon"></button>
         </div>
 
         <canvas id="minimap" class="minimap" width="220" height="220" role="button" tabindex="0" aria-label="Open harbour map and fast travel" title="Harbour map and fast travel"></canvas>
-
-        <div class="controls-hint panel-glass">
-          <span><kbd>WASD</kbd> Move</span><span><kbd>SPACE</kbd> Jump</span><span><kbd>B</kbd> Action</span><span><kbd>E</kbd> Ride</span>
-        </div>
 
         <div id="mobile-controls" class="mobile-controls">
           <div id="stick-zone" class="stick-zone" role="application" aria-label="Movement joystick"><div id="stick-knob" class="stick-knob"></div></div>
@@ -90,7 +71,6 @@
           <div class="action-cluster">
             <button data-control="action" class="action-button action-primary" aria-label="Bork or tail slap">Action</button>
             <button data-control="jump" class="action-button" aria-label="Jump or breach">Jump</button>
-            <button data-control="switch" class="action-button" aria-label="Switch companion">Swap</button>
             <button data-control="ride" class="action-button" aria-label="Board or exit ride">Ride</button>
             <button data-control="cucumber" class="action-button" aria-label="Throw a cucumber">Cuke</button>
           </div>

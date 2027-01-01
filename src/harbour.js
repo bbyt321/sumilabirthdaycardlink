@@ -8,6 +8,8 @@ import kitUrl from '../assets/models/street_kit.glb?url';
 import noiseUrl from '../assets/models/ripples.webp?url';
 import layout from '../assets/models/layout.json';
 import { atmosphere } from './weather.js';
+import {actorPaint,finishPaint,loadDetails} from './finishes.js';
+import {reflectionShader} from './reflections.js';
 import {facadeShow} from './illumination.js';
 import {district} from './districts.js';
 
@@ -17,15 +19,16 @@ export {isWater,stopCamera,passable,groundAt,district} from './districts.js';
 
 export async function loadHarbour(scene) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [island,kowloon,kit,noise] = await Promise.all([
+  const [island,kowloon,kit,noise,detail] = await Promise.all([
     loader.loadAsync(islandUrl),loader.loadAsync(kowloonUrl),loader.loadAsync(kitUrl),
-    new THREE.TextureLoader().loadAsync(noiseUrl),indexMap()
+    new THREE.TextureLoader().loadAsync(noiseUrl),loadDetails(),indexMap()
   ]);
-  const weather = atmosphere(scene, noise);
+  const weather = atmosphere(scene,noise,district.blocks);
+  finishPaint(actorPaint,weather,detail.wear);
   const lights=facadeShow(scene,district.landmarks);
   const chunks=[];
   const mats = new Map();
-  const facadeLight={value:new THREE.Color()}, clock={value:0}, ledPower={value:1};
+  const lampPower={value:0}, clock={value:0}, ledPower={value:1};
   function material(original) {
     const key = original.name.replace('Harbour_', '');
     if (!mats.has(key)) {
@@ -34,19 +37,28 @@ export async function loadHarbour(scene) {
         original.emissive.set(0xffffff);
         original.emissiveMap.anisotropy=4;
         original.onBeforeCompile=s=>{
-          s.uniforms.facadeLight=facadeLight;
-          Object.assign(s.uniforms,lights.uniforms);
-          s.fragmentShader='uniform vec3 facadeLight; uniform float festivalPulse,festivalWarm;\n'+s.fragmentShader
+          Object.assign(s.uniforms,weather.uniforms,lights.uniforms,{wearMap:{value:detail.wear}});
+          s.vertexShader='varying vec3 facadePos;\n'+s.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\nfacadePos=position;');
+          s.fragmentShader=reflectionShader+`varying vec3 facadePos; uniform sampler2D wearMap;
+            uniform float festivalPulse,festivalWarm;\n`+s.fragmentShader
             .replace('#include <roughnessmap_fragment>', `
-              float pane=smoothstep(.016,.085,sampledDiffuseColor.b-sampledDiffuseColor.r);
-              float roughnessFactor=mix(.82,.24,pane);
+              float pane=smoothstep(.016,.095,sampledDiffuseColor.b-sampledDiffuseColor.r);
+              vec2 along=vec2(facadePos.x+facadePos.z*.71,facadePos.y);
+              float patina=texture2D(wearMap,along*vec2(.046,.014)).b;
+              float roughnessFactor=mix(.82,.19+.13*patina,pane);
+              diffuseColor.rgb*=(.81+.33*patina)*mix(.68,1.,smoothstep(0.,33.,facadePos.y));
+              diffuseColor.rgb*=1.-.32*pane;
             `)
             .replace('#include <emissivemap_fragment>', `
               #include <emissivemap_fragment>
               vec3 viewDir=normalize(vViewPosition);
-              float grazing=1.-abs(dot(viewDir,normal));
-              float above=clamp(-dot(viewDir,viewMatrix[1].xyz)*2.,0.,1.);
-              totalEmissiveRadiance+=facadeLight*pane*(.035+.16*above+.29*grazing*grazing);
+              float grazing=1.-clamp(abs(dot(viewDir,normal)),0.,1.);
+              vec3 ray=inverseTransformDirection(reflect(-viewDir,normal),viewMatrix);
+              float occupancy=texture2D(wearMap,(floor(along/vec2(5.,3.7))+.5)/128.).b;
+              totalEmissiveRadiance*=mix(.14,1.1,smoothstep(.27,.75,occupancy));
+              totalEmissiveRadiance*=mix(vec3(.62,.83,1.),vec3(1.,.72,.46),smoothstep(.36,.63,patina));
+              totalEmissiveRadiance+=harbourReflection(ray,.032,.1)*pane*(.135+.53*grazing*grazing);
               totalEmissiveRadiance*=mix(vec3(1.),vec3(1.38,.72,.38),festivalWarm);
               float stripe=step(.79,fract(vMapUv.y*4.+festivalPulse*.5));
               totalEmissiveRadiance+=festivalPulse*stripe*pane*mix(vec3(.1,.6,.9),vec3(1.,.15,.32),fract(vMapUv.x*2.));
@@ -139,7 +151,9 @@ export async function loadHarbour(scene) {
       scene.add(mesh);
     }
   }
-  const updateStreets=streetSurface(mats.get('stone'));
+  const updateStreets=streetSurface(mats.get('stone'),detail,lampPower);
+  const streetPaint=mats.get('paint').clone();
+  finishPaint(streetPaint,weather,detail.wear);
   const props=[];
   for (const obj of kit.scene.children) {
     const name=obj.name.slice(4);
@@ -148,7 +162,8 @@ export async function loadHarbour(scene) {
     const transforms=list.map(([x,z,a,s])=>matrix.makeRotationY(a).scale(new THREE.Vector3(s,s,s)).setPosition(x,groundAt(x,z),z).clone());
     obj.traverse(src=>{
       if (!src.isMesh) return;
-      const m=material(src.material);
+      const base=material(src.material);
+      const m=base===mats.get('paint')&&name!=='Palm'&&name!=='Garden'?streetPaint:base;
       const mesh = new THREE.InstancedMesh(src.geometry,m,list.length);
       if (name==='Palm') {
         mesh.material=m.clone();
@@ -164,14 +179,15 @@ export async function loadHarbour(scene) {
   }
   let lastX=Infinity,lastZ=Infinity,lastDetail;
   return {
+    wake:weather.wake,
     festival(state,time){lights.message(state,time);weather.festival(state.festival);},
     show(time,beat,twilight){lights.update(time,beat);weather.twilight(twilight);},
     setTheme(theme,palette) {
       weather.setTheme(theme,palette);
       const night=theme==='night', golden=theme==='sunset';
-      facadeLight.value.setHex(palette.fog);
+      lampPower.value=night?1.36:golden?.35:0;
       ledPower.value=night ? 2.8 : golden ? 1.6 : .88;
-      mats.get('glass').emissiveIntensity=night ? 2.1 : golden ? .52 : .012;
+      mats.get('glass').emissiveIntensity=night ? 1.32 : golden ? .26 : .01;
       mats.get('glow').emissiveIntensity=night ? 2.7 : golden ? 1.3 : .38;
       mats.get('signs').emissiveIntensity=night ? 2.2 : .38;
     },
