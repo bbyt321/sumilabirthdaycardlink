@@ -11,8 +11,20 @@ const starts = {
   2026:[217,615,911], 2027:[206,605,901], 2028:[126,524,919],
   2029:[213,612,908], 2030:[203,601,829], 2031:[123,620,917],
   2032:[211,608,905], 2033:[131,528,825], 2034:[219,616,913],
-  2035:[208,606,902], 2036:[128,526,920]
+  2035:[208,606,902], 2036:[128,526,920], 2037:[215,614,910]
 };
+
+// Normalize device wall fields for the same calendar arithmetic used by HKT reminders.
+export function localInstant(ms=Date.now()) {
+  const d=new Date(ms);
+  return ms-d.getTimezoneOffset()*60000-HKT;
+}
+
+export function countdownText(seconds) {
+  const s=Math.max(0,Math.ceil(seconds));
+  return [Math.floor(s/86400),Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60]
+    .map(n=>String(n).padStart(2,'0')).join(':');
+}
 
 export const FESTIVALS = {
   birthday:'Sumila’s Birthday', nye:'New Year Countdown', lny:'Lunar New Year', easter:'Easter',
@@ -44,19 +56,23 @@ export function calendar(ms=Date.now()) {
   const peak=peaks(year);
   const from=key=>(date-peak[key])/DAY;
   let festival=null;
-  if(Math.abs(from('birthday'))<=2) festival='birthday';
-  else if((from('nye')===0 && minute>=1435) || (month===1 && day===1 && minute<15)) festival='nye';
-  else if(from('lny')>=0 && from('lny')<10) festival='lny';
+  // HKO T2026e through T2037e. Lunar month 12 has 29 or 30 days.
+  const lead=year===2030||year>=2033 ? 3 : 2;
+  if(from('birthday')>=0&&from('birthday')<=2) festival='birthday';
+  else if((from('nye')===0 && minute>=1080) || (month===1 && day===1 && minute<120)) festival='nye';
+  else if(from('lny')>=-lead && from('lny')<=14) festival='lny';
   else if(from('easter')>=-2 && from('easter')<=1) festival='easter';
-  else if(Math.abs(from('dragonBoat'))<=2) festival='dragonBoat';
-  else if(Math.abs(from('midAutumn'))<=3) festival='midAutumn';
-  else if(month===12 && day<=26) festival='christmas';
-  const special=festival==='lny' ? from('lny')===1 :
+  else if(Math.abs(from('dragonBoat'))<=1) festival='dragonBoat';
+  else if(Math.abs(from('midAutumn'))<=1) festival='midAutumn';
+  else if(month===12 && day>=15 && day<=26) festival='christmas';
+  const special=festival==='lny' ? from('lny')>=0&&from('lny')<=2 :
     ['birthday','midAutumn','christmas'].includes(festival) && from(festival)===0;
   return {year,month,day,date,seconds,minute,festival,special,reminder:minute===1199,
     symphony:minute>=1200 && minute<1210,
     midnight:festival==='nye' ? (month===12 ? 86400-seconds : -seconds) : null,
-    countdown:month===1 && day<16 && festival!=='nye' ? 16-day : 0};
+    countdown:month===1 && day>=2 && day<16 ? 16-day : 0,
+    remaining:month===1&&day>=2&&day<16?(16-day)*86400-seconds:
+      month===12&&day>=27?(32-day)*86400-seconds:0};
 }
 
 export function previewTime(festival,ms=Date.now()) {

@@ -1,6 +1,8 @@
 # Victoria Harbour assets
 
-`hk_island_landmarks.glb` and `kowloon_landmarks.glb` contain both shores with lower buildings in 800 m squares and taller buildings in 1,600 m squares. `street_kit.glb` supplies repeated meshes. `layout.json` stores local placements, mission locations and extra collision boxes. `ripples.webp` stores two wave channels and one cloud channel. `pomeranian.glb` and `blahaj.glb` include the skeletons driven in `src/companions.js`.
+`hk_island_landmarks.glb` and `kowloon_landmarks.glb` contain both shores with lower buildings in 800 m squares and taller buildings in 1,600 m squares. `street_kit.glb` supplies repeated meshes. `layout.json` stores local placements, mission locations and extra collision boxes. `ripples.webp` stores two wave channels and one cloud channel. `operation/samoyed.glb` and `blahaj.glb` include the skeletons driven in `src/companions.js`. The original `pomeranian.glb` is retained with the 1.7.0 source assets.
+
+To regenerate the Samoyed alone, run `~/.local/share/vhc-blender/runtime/bin/python blender_scripts/samoyed.py` from the project root. This replaces `blender_scripts/Samoyed.blend` and `assets/models/operation/samoyed.glb`. The script accepts `--render blender_renders/samoyed.png` for a studio preview. Update the mappings in `src/operation/assets.js` if bone names or accessory sockets change.
 
 The editable sources are `blender_scripts/Victoria Harbour.blend` and `blender_scripts/Companions.blend`. Materials are packed into each scene. Keep a separate copy of manual changes before regenerating because the generators replace the scenes and exports.
 

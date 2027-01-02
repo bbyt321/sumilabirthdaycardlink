@@ -14,9 +14,12 @@ async function run(){
     page.setDefaultTimeout(90000);
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
     page.on('console',e=>{if(e.type()==='error')errors.push(e.text());});
+    await require('./weather-fixture.cjs')(page);
     await page.goto(server.resolvedUrls.local[0]);
     await page.waitForSelector('.is-ready',{state:'attached'});
-    await page.tap('#pause-button');await page.tap('[data-panel="events"]');
+    await page.tap('#pause-button');
+    assert(!await page.isVisible('#festival-preview'));
+    for(let i=0;i<5;i++)await page.tap('#preview-version');
     await page.selectOption('#festival-preview','birthday');
     await page.screenshot({path:`${folder}/panel.png`});
     await page.tap('#visit-event');
@@ -81,18 +84,18 @@ async function run(){
       g.time+=14;g.updateKappas(.03);checks.respawn=k.userData.hp===100;
       k.position.copy(p);g.updateKappas(.03);checks.damage=c.health<100;
       f.previewFestival('birthday');const hp=c.health;g.time+=3;g.updateKappas(.03);c.fire();
-      checks.truce=hp===c.health&&g.state.wanted===0&&k.userData.hp===100&&k.userData.arms.visible;
+      checks.birthdayChase=!f.celebrating&&g.state.wanted>0;
       f.previewFestival('easter');checks.ears=[g.dog,g.shark].every(m=>m.userData.accessory.name==='bunnyEars');
       for(const egg of eggs){p.set(egg.x,0,egg.z);g.player.userData.actionCooldown=0;g.state.character=egg.index%2?'dog':'shark';g.performAction();}
-      checks.hunt=g.loadState().eggMask===255&&g.state.treats===24;
+      checks.hunt=g.state.eggMask===255&&g.state.treats===24&&g.loadState().eggMask===0;
       f.previewFestival('christmas');checks.snow=g.effects.snow.visible&&g.shark.userData.accessory.name==='santaHat';
       f.previewFestival('dragonBoat');f.visit();p.set(raceStart.x,0,raceStart.z);f.update(.02);
       checks.start=f.race.gate===1&&f.race.boostUntil>g.time;
       for(const gate of f.race.gates.slice(1)){p.x=gate.x;g.time+=3;f.update(.02);}
       checks.finish=f.race.gate===0;
       f.previewFestival('auto');checks.cleanup=!g.effects.snow.visible&&!f.race&&!f.hunt;
-      for(const who of ['dog','shark'])f.equip(who,'bunnyEars');
-      checks.saved=g.loadState().equipped.shark==='bunnyEars'&&g.loadState().equipped.dog==='bunnyEars';
+      for(const who of ['dog','shark'])f.equip(who,'winterScarf');
+      checks.saved=g.loadState().equipped.shark==='winterScarf'&&g.loadState().equipped.dog==='winterScarf';
       return checks;
     });
     console.log(checks);assert(Object.values(checks).every(Boolean));assert.deepEqual(errors,[]);

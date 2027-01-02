@@ -2,6 +2,7 @@ import {createElement,Camera,Gift,MapPin,Music,PartyPopper,ImagePlus,Mail,Check,
 import {FESTIVALS,wallTime} from './calendar.js';
 import {wardrobe} from './collection.js';
 import {GAME_CONFIG} from '../config.js';
+import {version} from '../package.json';
 
 const get=id=>document.getElementById(id);
 
@@ -49,6 +50,29 @@ function photoSlots() {
 
 export function bindFestivals(game){
   const f=game.festivals,preview=get('festival-preview'),source=get('time-source'),custom=get('custom-time');
+  const testWeather=get('test-weather'),versionButton=get('preview-version');
+  let taps=0,last=0;
+  versionButton.textContent=`v${version}`;
+  versionButton.onclick=()=>{
+    const t=performance.now();
+    taps=t-last<1250?taps+1:1;last=t;
+    if(taps!==5)return;
+    taps=0;
+    for(const row of document.querySelectorAll('[data-preview]'))row.hidden=false;
+    document.querySelector('[data-panel=events]').click();
+    game.refreshPanel();
+  };
+  get('end-preview').onclick=()=>{
+    testWeather.value=game.previewWeather='';f.setClock();
+    for(const row of document.querySelectorAll('[data-preview]'))row.hidden=true;
+    game.environment.update(0,true);game.refreshPanel();
+  };
+  testWeather.onchange=()=>{
+    if(testWeather.value&&f.override===null)f.setClock(f.now());
+    game.previewWeather=testWeather.value;game.environment.update(0,true);game.refreshPanel();
+  };
+  get('snow-toggle').checked=game.state.operation.snow;
+  get('snow-toggle').onchange=e=>{game.state.operation.snow=e.target.checked;f.refresh();game.saveState();};
   const tabs=document.querySelectorAll('[data-panel]');
   for(const tab of tabs)tab.onclick=()=>{
     for(const t of tabs){
@@ -59,8 +83,9 @@ export function bindFestivals(game){
   for(const [id,name] of Object.entries(FESTIVALS))preview.add(new Option(id==='birthday'?'Birthday Mode Now':name,id));
   function timePanel(){
     const wall=wallTime(f.now());
-    get('harbour-time').textContent=wall.replace('T','  ')+' HKT';
+    get('harbour-time').textContent=wall.replace('T','  ')+(f.override===null?'':' · '+game.t('Preview'));
     custom.value=wall;custom.disabled=f.override===null;
+    testWeather.value=game.previewWeather||'';
     source.value=custom.disabled?'live':'custom';preview.value=f.preview;
     const visit=get('visit-event');
     visit.disabled=!f.active&&!f.cakeAvailable;
@@ -83,7 +108,7 @@ export function bindFestivals(game){
     }
   }
   game.refreshPanel=()=>{timePanel();wardrobePanel();get('reopen-letter').hidden=!game.state.finale;};
-  source.onchange=()=>{f.setClock(source.value==='custom'?Date.now():null);game.refreshPanel();};
+  source.onchange=()=>{f.setClock(source.value==='custom'?f.now():null);game.refreshPanel();};
   custom.onchange=()=>{
     if(!custom.value||!custom.reportValidity())return;
     f.setClock(Date.parse(custom.value+'+08:00'));game.refreshPanel();

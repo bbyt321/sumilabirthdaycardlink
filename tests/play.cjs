@@ -5,9 +5,10 @@ const {readFileSync,mkdirSync}=require('node:fs');
 const {execFileSync}=require('node:child_process');
 const assert=require('node:assert/strict');
 const {extname}=require('node:path');
-const apk=process.argv.find(s=>s.endsWith('.apk'));
+const apk=process.argv.filter(s=>s.endsWith('.apk')).at(-1);
 const source=process.argv.includes('--source');
 const updates=process.argv.includes('--updates');
+const language=process.argv.includes('--language');
 const out='blender_renders';
 const types={'.glb':'model/gltf-binary','.js':'application/javascript','.html':'text/html','.css':'text/css','.webp':'image/webp','.json':'application/json','.woff2':'font/woff2'};
 
@@ -36,12 +37,13 @@ async function run(){
     browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
     const errors=[];
     async function start(touch){
-      const page=await browser.newPage({viewport:touch?{width:860,height:395}:{width:1120,height:630},deviceScaleFactor:touch?1.5:1,isMobile:touch,hasTouch:touch});
+      const page=await browser.newPage({viewport:touch?{width:860,height:395}:{width:1120,height:630},deviceScaleFactor:touch?1.5:1,isMobile:touch,hasTouch:touch,locale:language?'zh-HK':'en-US'});
       page.setDefaultTimeout(90000);
+      const weatherUrl=await require('./weather-fixture.cjs')(page);
       page.on('pageerror',e=>{console.error(e);errors.push(e.message);});
       page.on('console',msg=>{if(msg.type()==='error'){console.error(msg.text());errors.push(msg.text());}});
       const {pages,releasesApi}=await import('../docs/releases.js');
-      page.on('request',req=>{if(/^https?:/.test(req.url())&&!req.url().startsWith(origin)&&
+      page.on('request',req=>{if(/^https?:/.test(req.url())&&!req.url().startsWith(origin)&&req.url()!==weatherUrl&&
         !(updates&&[pages+'update.json',releasesApi].includes(req.url()))) errors.push(req.url());});
       if(updates){
         await page.addInitScript(()=>{window.androidBridge={};});
@@ -138,6 +140,31 @@ async function run(){
     }
     const page=await start(true);
     if(updates)return;
+    if(language){
+      const openSettings=async(mode,lang)=>{
+        await page.tap('#pause-button');
+        assert.equal(await page.inputValue('#language-mode'),mode);
+        assert.equal(await page.getAttribute('html','lang'),lang);
+        assert.equal(await page.textContent('#graphics-value'),lang==='en'?'Medium':'中');
+      };
+      const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('vhc-save')).operation);
+      await openSettings('phone','zh-Hant');
+      await page.selectOption('#language-mode','en');
+      assert.equal((await saved()).languageMode,'en');
+      await page.reload();await page.waitForSelector('#hud:not(.hidden)');
+      await openSettings('en','en');
+      await page.selectOption('#language-mode','phone');
+      assert.equal((await saved()).language,'zh-Hant');
+      assert.equal((await saved()).languageMode,'phone');
+      await page.tap('[data-close=pause-menu]');
+      await page.tap('#fragments-button');
+      assert.match(await page.textContent('#fragment-heading'),/生日卡碎片/);
+      assert.match(await page.textContent('[data-mission=bank]'),/銀行/);
+      await page.screenshot({path:`${out}/operation-language.png`});
+      assert.deepEqual(errors,[]);
+      console.log('Fresh zh-HK install, persistent English override and return to phone language passed');
+      return;
+    }
     await snapshot(page,source?'development':'harbour');
     if(source)await confirmCharacter(page);
     if(process.argv.includes('--buildings')){
@@ -228,10 +255,14 @@ async function run(){
     await page.tap('#minimap');
     await page.getByRole('button',{name:'Central',exact:true}).tap();
     const stick=await page.locator('#stick-zone').boundingBox();
-    const before=await page.locator('#objective-distance').textContent();
+    const before=source?await page.evaluate(()=>window.harbour.player.position.toArray()):null;
     await page.mouse.move(stick.x+stick.width*.5,stick.y+stick.height*.1);
     await page.mouse.down();
-    await page.waitForFunction(old=>document.querySelector('#objective-distance').textContent!==old,before);
+    if(source)await page.waitForFunction(([x,,z])=>{
+      const p=window.harbour.player.position;
+      return Math.hypot(x-p.x,z-p.z)>.1;
+    },before);
+    else await page.waitForFunction(()=>document.querySelector('#stick-knob').style.transform.startsWith('translate'));
     await page.mouse.up();
     await page.tap('[data-control=switch]');
     await page.waitForFunction(()=>document.querySelector('#character-name').textContent==='Ikea shark');
@@ -241,7 +272,7 @@ async function run(){
     await page.tap('#pause-button');
     await page.waitForSelector('#pause-menu:not(.hidden)');
     await page.tap('#graphics-button');
-    assert.equal(await page.locator('#graphics-value').textContent(),'HIGH DETAIL');
+    assert.equal(await page.locator('#graphics-value').textContent(),'High');
     await page.tap('#unstuck-button');
     await page.tap('#theme-button');
     if(source){
@@ -302,7 +333,11 @@ async function run(){
         checks.rigs=g.dog.userData.bones.FrontLPaw.isBone&&g.shark.userData.bones.Fluke.isBone;
         g.resetPlayerAtPier();
         p.copy(g.vehicles[0].position);g.tryRide();
-        checks.taxi=g.player.userData.mounted===g.vehicles[0]&&!g.player.visible;
+        checks.taxi=g.player.userData.mounted===g.vehicles[0]&&g.player.visible;
+        const original=g.state.character;
+        g.paused=false;g.switchCharacter();
+        checks.mountedSwap=g.player.userData.mounted===g.vehicles[0]&&g.state.character!==original;
+        g.switchCharacter();g.paused=true;
         g.cameraYaw=0;g.input.keys.add('w');
         for(let i=0;i<185;i++)g.updatePlayer(1/30);
         checks.waterBarrier=!isWater(p.x,p.z)&&p.z<stops.rides[0][2];
@@ -312,20 +347,21 @@ async function run(){
         checks.boat=g.player.userData.mounted?.userData.isBoat===true;
         p.copy(g.ferryMarker.position);g.checkMissionTriggers();g.tryRide();
         checks.ferry=g.state.missions[0];
-        g.player.userData.actionCooldown=0;g.switchCharacter();
+        g.player.userData.actionCooldown=0;g.paused=false;g.switchCharacter();g.paused=true;
         p.copy(g.cakeMarker.position);g.checkMissionTriggers();
         checks.cake=g.state.missions[1];
         for(const mark of g.rallyMarkers){
           p.copy(mark.position);g.player.userData.actionCooldown=0;g.performAction();
         }
         checks.rally=g.state.missions[2]&&g.state.rallyProgress===5;
+        g.pursuit.clear();
         for(const gift of [...g.gifts].reverse()){
           p.copy(gift.position);g.checkMissionTriggers();g.toggleModal('gift-modal',false);
         }
         checks.gifts=g.state.missions[3]&&g.state.giftIds.length===5;
         checks.island=g.cake.visible&&!g.state.finale;
         p.copy(g.cake.position);g.updatePlayer(.03);g.festivals.update(.03);
-        checks.finale=g.festivals.celebrating&&p.y>=3;
+        checks.legacyLetter=g.state.operation.card==='collecting'&&p.y>=3;
         g.time+=7.1;g.festivals.update(.03);
         const restored=g.loadState();
         checks.save=!restored.finale&&restored.missions.every(Boolean)&&restored.rallyProgress===5;

@@ -95,6 +95,34 @@ export function presents() {
   return p;
 }
 
+export function rabbit(p,x=0,y=0,z=0){
+  p.ball(cream,x,y+.82,z,.69,.86,.65);
+  p.ball(cream,x,y+1.75,z,.77,.72,.71);
+  for(const s of [-1,1]){
+    p.ball(cream,x+s*.32,y+2.65,z,.255,.8,.22,-s*.19);
+    p.ball(0xffa2b7,x+s*.32,y+2.65,z+.114,.137,.64,.125,-s*.19);
+    p.ball(0x462442,x+s*.29,y+1.83,z+.641,.074);
+    p.ball(rose,x+s*.4,y+1.62,z+.594,.12,.06,.038);
+    p.ball(cream,x+s*.4,y+.18,z+.32,.29,.18,.41);
+  }
+  p.ball(rose,x,y+1.64,z+.709,.084,.05,.051);
+  p.ball(cream,x,y+.57,z-.68,.25);
+}
+
+export function zongzi(p,x,y,z){
+  p.drum(0x286245,x,y+.22,z,.015,.37,.48,3,0,0,.4);
+  p.drum(0x589451,x,y+.21,z,.015,.35,.48,3,0,0,.16);
+  p.drum(0xffda8f,x,y+.19,z,.235,.28,.052,3,0,0,.4);
+  p.box(cream,x,y+.22,z,.026,.492,.035,.55);
+}
+
+export function balloon(p,x,y,z,tint){
+  p.ball(tint,x,y,z,.58,.73,.58);
+  p.ball(cream,x-.24,y+.29,z+.42,.09,.15,.042,-.4);
+  p.drum(tint,x,y-.76,z,.03,.113,.13,6);
+  p.drum(cream,x,y-1.6,z,.013,.013,1.63,5);
+}
+
 function ears(p) {
   p.ring(cream,0,0,0,.88,.1);
   for(const s of [-1,1]) {

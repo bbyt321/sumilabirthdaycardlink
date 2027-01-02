@@ -127,7 +127,7 @@ export class Interior {
   scene=new THREE.Scene();
   obstacles=[];
   slots=[];
-  constructor(door){
+  constructor(door,t=s=>s){
     this.door=door;
     const {type}=door,venue=venues[type],scene=this.scene,paint=wall[type];
     scene.background=new THREE.Color(paint);
@@ -161,8 +161,8 @@ export class Interior {
       const light=new THREE.PointLight(type==='shop'?0x83ffdf:0xffdfa1,13,7);
       light.position.set(s*3,3.45,-3);scene.add(light);
     }
-    sign(scene,'EXIT',1.9,.47,0,2.94,6.94,Math.PI,'#046453','#ffffff');
-    sign(scene,venue.name.toUpperCase(),5.2,.77,0,3.93,-6.87,0,'#0d2529',venue.color);
+    sign(scene,t('Exit').toUpperCase(),1.9,.47,0,2.94,6.94,Math.PI,'#046453','#ffffff');
+    sign(scene,t(venue.name).toUpperCase(),5.2,.77,0,3.93,-6.87,0,'#0d2529',venue.color);
     if(type==='bank')bank(p,glow);
     if(type==='office'){
       workstations(p,glow);

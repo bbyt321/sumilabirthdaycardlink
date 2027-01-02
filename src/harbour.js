@@ -91,7 +91,10 @@ export async function loadHarbour(scene) {
             bool museum=tile.x==0. && tile.y==0.;
             bool east=wallPosition.x>690. && wallPosition.z< -720.;
             bool island=wallPosition.z>0.;
-            if((festivalMode==3. && east) || ((tower||museum) && festivalMode>0. && festivalMode<3.)){
+            if(festivalMode==4.){
+              vec2 uv=tower?vec2(1.-p.y,1.-p.x):vec2(p.x,1.-p.y);
+              ink=texture2D(festivalMap,clamp(uv,.001,.999)).rgb;
+            }else if((festivalMode==3. && east) || ((tower||museum) && festivalMode>0. && festivalMode<3.)){
               vec2 uv=vec2(p.x,1.-p.y);
               if(tower && festivalMode==1.)uv=vec2(1.-p.y,1.-p.x);
               if(tower && festivalMode==2.)uv.y=fract(uv.y*5.);
@@ -173,7 +176,8 @@ export async function loadHarbour(scene) {
       scene.add(mesh);
     }
   }
-  const updateStreets=streetSurface(mats.get('stone'),detail,lampPower);
+  const wet={value:0};
+  const updateStreets=streetSurface(mats.get('stone'),detail,lampPower,wet);
   const streetPaint=mats.get('paint').clone();
   finishPaint(streetPaint,weather,detail.wear);
   const props=[];
@@ -202,16 +206,19 @@ export async function loadHarbour(scene) {
   let lastX=Infinity,lastZ=Infinity,lastDetail;
   return {
     wake:weather.wake,
+    get displayTexture(){return lights.texture;},
+    precipitation(amount,wetness){weather.uniforms.squall.value=amount;wet.value=wetness;},
     festival(state,time){lights.message(state,time);weather.festival(state.festival);},
     show(time,beat,twilight){lights.update(time,beat);weather.twilight(twilight);},
     setTheme(theme,palette) {
       weather.setTheme(theme,palette);
       const night=theme==='night', golden=theme==='sunset';
-      lampPower.value=night?1.36:golden?.35:0;
-      ledPower.value=night ? 2.05 : golden ? 1.63 : 1.26;
-      mats.get('glass').emissiveIntensity=night ? 1.32 : golden ? .26 : .01;
-      mats.get('glow').emissiveIntensity=night ? 2.7 : golden ? 1.3 : .38;
-      mats.get('signs').emissiveIntensity=night ? 2.2 : .38;
+      const n=palette.night??Number(night),s=palette.golden??Number(golden);
+      lampPower.value=n*1.36+s*.35;
+      ledPower.value=1.26+.79*n+.37*s;
+      mats.get('glass').emissiveIntensity=.01+n*1.31+s*.25;
+      mats.get('glow').emissiveIntensity=.38+n*2.32+s*.92;
+      mats.get('signs').emissiveIntensity=.38+n*1.82;
     },
     update(player,camera,time,high) {
       weather.update(camera,time);

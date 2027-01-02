@@ -1,0 +1,71 @@
+#loading-screen{background:linear-gradient(#08172951,#07142718 29%,#08172ad9 95%),url('../../docs/art/skyline.webp') center 48%/cover;justify-items:start;place-content:end start;padding:24px max(6%,env(safe-area-inset-left));gap:7px;text-shadow:0 2px 6px #000b}
+#loading-screen h1{font:800 38px/1.06 Barlow,system-ui,sans-serif;text-align:left}
+#loading-screen .eyebrow{font:800 14px Barlow,sans-serif;color:#ffdc86}
+#loading-screen #loading-status{color:white}
+.language-toggle,#preview-version{display:grid;place-items:center;border:1px solid #ffffff4a;border-radius:5px;min-height:44px;background:#122e37ee;color:#fff;font-size:14px;cursor:pointer;padding:6px 14px}
+#title-language{position:absolute;right:max(20px,env(safe-area-inset-right));top:max(18px,env(safe-area-inset-top))}
+#preview-version{margin-left:auto;font-size:12px;border:none;background:none;color:var(--muted);padding:0 8px}
+#pause-menu .close-button,.quest-book .close-button{min-width:44px;min-height:44px;font-size:13px}
+#pause-menu #weather-setting,#pause-menu #snow-setting,#pause-menu #language-setting{flex-direction:row;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:5px;padding:0 10px}
+#pause-menu #environment,#pause-menu #language-mode{width:auto;min-width:0;color:var(--aqua);border:none}
+#pause-menu #snow-toggle{accent-color:var(--aqua)}
+#pause-menu .modal-head{gap:10px}
+#pause-menu .menu-row,#pause-menu .menu-row span,#pause-menu .menu-row strong{font-size:13px}
+.mission-strip,.character-panel{left:calc(var(--left) + var(--radar) + 12px)}
+#fragments-button{position:absolute;top:calc(var(--top) + 110px);left:calc(var(--left) + var(--radar) + 12px);display:flex;align-items:center;gap:6px;z-index:4;background:transparent;border:none;min-height:44px;padding:0 10px;color:#ffdd8b;font-size:13px;isolation:isolate;cursor:pointer}
+#fragments-button:before{content:'';position:absolute;inset:6px 0;border-radius:4px;background:#0a222bdb;border:1px solid #ffcf7459;z-index:-1}
+#fragments-button svg{width:17px;height:17px}
+#hud.private-show>:not(#toast){display:none}
+#interact-button{background:linear-gradient(90deg,#77f7c6 var(--progress,0%),var(--highlight) var(--progress,0%));max-width:240px;line-height:1.12}
+#interact-button svg{flex:none}
+#busted{position:absolute;inset:0;background:#3514218f;display:grid;place-content:center;color:#ffedcb;font:800 34px Barlow,system-ui,sans-serif;z-index:12;pointer-events:auto}
+.quest-book{width:min(760px,96vw);border:1px solid #a0d7d345;border-radius:7px;background:#0a252ff7;box-shadow:var(--shadow);padding:18px 22px}
+.quest-book .modal-head{align-items:center;padding-bottom:12px}
+.quest-book h2{font:800 24px/1.1 Barlow,system-ui,sans-serif;margin-top:2px}
+.quest-book .close-button{display:grid;place-items:center;border-radius:4px}
+.quest-pages{display:grid;grid-template-columns: .94fr 1.13fr;gap:20px;align-items:center}
+#pieces{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);width:100%;aspect-ratio:1.53;gap:3px;background:#071a25;outline:1px solid #9deada56;border:4px solid #071a25}
+#pieces div{display:grid;place-items:center;background-image:url('../../docs/art/skyline.webp');background-size:300% 200%}
+#pieces .locked{background-blend-mode:luminosity;background-color:#355265;color:#fff;opacity:.43}
+#pieces svg{width:19px;height:19px;filter:drop-shadow(0 2px 3px #000)}
+#pieces .found{animation:piece-in .36s ease-out}
+@keyframes piece-in{from{opacity:.5;transform:scale(.9)}}
+#quest-list{display:grid;gap:1px}
+#quest-list button{display:grid;grid-template-columns:25px 1fr 22px;align-items:center;text-align:left;gap:9px;min-height:44px;padding:6px 8px;border:none;border-bottom:1px solid var(--line);background:transparent;font-size:14px;font-weight:650;cursor:pointer}
+#quest-list button:disabled{color:var(--aqua)}
+#quest-list b{display:grid;place-items:center;width:24px;height:24px;color:#152730;background:var(--gold);border-radius:50%}
+#quest-list button:disabled b{background:var(--aqua)}
+#quest-list button:not(:disabled):is(:hover,:active){background:#a6ece516}
+#quest-list svg{width:18px;height:18px;color:var(--aqua)}
+#inspect-card{display:block;width:100%;text-align:center;margin-top:10px;background:var(--gold);color:#152730;padding:10px;min-height:44px;border-radius:4px}
+#inspect-card[hidden]{display:none}
+#birthday-modal .letter-card{padding:0;max-width:620px;border:0;border-radius:7px}
+.card-picture{background:url('../../docs/art/skyline.webp') center 50%/cover;height:clamp(74px,22dvh,155px);border-bottom:3px solid #f5ba5e}
+.card-copy{padding:18px 25px 20px}
+#birthday-photo{max-height:220px;max-width:100%;margin-top:10px}
+#birthday-message{margin-top:10px;line-height:1.4}
+#birthday-modal .letter-button{margin-top:13px}
+#quest-list button,.letter-button{touch-action:pan-y}
+#pause-menu .modal-head{position:sticky;top:-18px;z-index:1;background:#0d2438}
+#preview-version{touch-action:manipulation}
+#pause-menu .modal-head>div{min-width:0}
+#pause-menu .modal-head button{flex-shrink:0}
+@media(max-height:410px){#pause-menu .modal-head{top:-10px}}
+@media(max-height:355px){.card-copy{font-size:13px}#birthday-message{font-size:14px;line-height:1.3}}
+@media(pointer:coarse),(max-width:960px){
+  [data-control=sprint]{right:215px;bottom:4px}
+  [data-control=dive]{right:90px;bottom:4px}
+  body:not(.indoors) #interact-button{right:calc(var(--right) + 142px);bottom:calc(var(--bottom) + 72px);font-size:13px;max-width:30vw}
+}
+@media(max-height:400px){
+  .quest-book{padding:9px 15px}.quest-book h2{font-size:20px}.quest-book .modal-head{padding-bottom:5px}
+  #quest-list button{font-size:13px}#pieces{max-height:185px}
+  #birthday-modal .letter-card{display:grid;grid-template-columns:32% 68%}.card-picture{height:100%;border:0}
+  .card-copy{padding:16px}
+}
+@media(max-height:355px),(max-width:650px){
+  #fragments-button{top:calc(var(--top) + 96px)}
+  #pause-menu .modal-head{gap:4px}.quest-pages{gap:10px;grid-template-columns:1fr 1.3fr}
+  #quest-list button{padding:4px;gap:6px;font-size:12px}
+  .top-actions{gap:3px}
+}

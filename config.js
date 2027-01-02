@@ -1,6 +1,18 @@
 // Edit these values for the birthday recipient before building the offline bundle.
 export const GAME_CONFIG = {
   playerName: "Sumila",
+  giftMessagesEN:[
+    'Happy birthday, Sumila! Your first stop is Hong Kong Island. May the year ahead be full of happy days.',
+    'Even if the Kappas chase you into the sea, your plush shark will swim with you all the way across.',
+    'You made it to the middle of the harbour! Here’s a tiny cape for your next adventure.',
+    'The Avenue of Stars and the Symphony of Lights are shining just for you tonight.',
+    'All five presents are yours! Visit Cake Island for your letter.'
+  ],
+  letterEN:{title:'Happy Birthday, Sumila!',date:'January 16',paragraphs:[
+    'Happy birthday, Sumila!',
+    'I made this little world for you. Race along the Central waterfront with your Samoyed or glide through the harbour as a plush shark. A new view is always waiting on the other shore.',
+    'Come back for the festivals, or watch the Symphony of Lights at eight. I hope this year brings you good health, happiness and everything you wish for.'
+  ],signature:'For a very special Sumila ♥'},
   gifts: [
     { id:'gift_central', at:[-850,501], place:'Observation Wheel', unlock:'birthdayCrown',
       title:'禮物 #1：中環的祝福', message:'Sumila 生日快樂！第一站就帶你由港島出發，今年一定要繼續開開心心！' },

@@ -12,9 +12,9 @@
       <canvas id="game-canvas" aria-label="Victoria Harbour Chaos game canvas"></canvas>
 
       <div id="loading-screen" class="screen-overlay">
-        <div class="loading-mark" aria-hidden="true"><span>✦</span></div>
-        <p class="eyebrow">A harbour adventure</p>
-        <h1>Victoria Harbour Chaos</h1>
+        <button class="language-toggle" id="title-language" type="button">繁體中文</button>
+        <p class="eyebrow">OPERATION 16/1</p>
+        <h1>Sumila’s Victoria Harbour</h1>
         <p id="loading-status">Warming up the harbour lights</p>
         <div class="loading-track"><span id="loading-bar"></span></div>
         <small class="map-credit">Map data © OpenStreetMap contributors · ODbL 1.0</small>
@@ -43,6 +43,7 @@
             <div class="objective-stats"><span id="objective-distance"></span><span id="mission-count" class="mission-count"></span></div>
           </div>
         </section>
+        <button id="fragments-button"><span id="fragment-count"></span></button>
 
         <aside class="character-panel">
           <button id="switch-button" data-control="switch" aria-label="Switch companion" title="Switch companion">
@@ -50,7 +51,7 @@
             <span id="swap-icon"></span>
           </button>
           <div id="vitals">
-            <strong id="character-name">小波（白松鼠狗）</strong>
+            <strong id="character-name">Samoyed</strong>
             <span id="hp-icon"></span><span id="health-value">100</span>
             <div role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="health-bar"></span></div>
             <div class="resource-track" role="progressbar" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="resource-bar"></span></div>
@@ -69,6 +70,8 @@
           <div id="stick-zone" class="stick-zone" role="application" aria-label="Movement joystick"><div id="stick-knob" class="stick-knob"></div></div>
           <div id="camera-zone" class="camera-zone" aria-label="Drag to look"></div>
           <div class="action-cluster">
+            <button data-control="sprint" class="action-button" aria-label="Sprint">Sprint</button>
+            <button data-control="dive" class="action-button" aria-label="Dive" hidden>Dive</button>
             <button data-control="action" class="action-button action-primary" aria-label="Bork or tail slap">Action</button>
             <button data-control="jump" class="action-button" aria-label="Jump or breach">Jump</button>
             <button data-control="ride" class="action-button" aria-label="Board or exit ride">Ride</button>
@@ -77,6 +80,7 @@
         </div>
 
         <div id="toast" class="toast" aria-live="polite"></div>
+        <div id="busted" hidden role="alert"></div>
         <button id="interact-button" hidden></button>
         <div id="center-reticle" class="center-reticle" aria-hidden="true"></div>
       </div>
@@ -102,7 +106,7 @@
       </div>
       <div id="pause-menu" class="modal-shell hidden" aria-hidden="true">
         <div class="modal panel-glass">
-          <div class="modal-head"><div><span id="harbour-time" class="mission-kicker"></span><h2>Paused</h2></div><button class="close-button" data-close="pause-menu">Resume</button></div>
+          <div class="modal-head"><div><span id="harbour-time" class="mission-kicker"></span><h2>Paused</h2></div><button id="preview-version"></button><button class="language-toggle" id="pause-language">繁體中文</button><button class="close-button" data-close="pause-menu">Resume</button></div>
           <nav id="pause-tabs" aria-label="Pause menu">
             <button data-panel="harbour" aria-pressed="true">Harbour</button>
             <button data-panel="events" aria-pressed="false">Festivals</button>
@@ -111,7 +115,12 @@
           </nav>
           <section id="harbour-panel" class="pause-grid">
             <button id="update-check-button" class="menu-row" type="button" hidden><span id="update-label">App update</span><strong id="update-status" aria-live="polite">Check for updates</strong></button>
-            <button id="graphics-button" class="menu-row"><span>Graphics</span><strong id="graphics-value">BALANCED</strong></button>
+            <button id="graphics-button" class="menu-row"><span>Graphics</span><strong id="graphics-value">Medium</strong></button>
+            <label id="language-setting">Language<select id="language-mode"><option value="phone">Phone language</option><option value="en" lang="en">English</option><option value="zh-Hant" lang="zh-Hant">繁體中文</option></select></label>
+            <label id="weather-setting">Environment<select id="environment"><option value="live">Live</option><option value="sunset">Sunset</option><option value="night">Night</option><option value="day">Day</option><option value="rain">Rain</option><option value="clear">Clear</option></select></label>
+            <button class="menu-row" id="go-home">Harbourview Home</button>
+            <button class="menu-row" id="show-fragments">Birthday fragments</button>
+            <button class="menu-row" id="replay-birthday" hidden>Replay celebration</button>
             <label id="camera-setting">Camera view<select id="camera-view">
               <option value="wide">Wide</option><option value="extra">Extra wide</option><option value="classic">Classic</option>
             </select></label>
@@ -119,18 +128,21 @@
             <button id="unstuck-button" class="menu-row"><span>Unstuck</span><strong>RETURN TO CENTRAL PIER</strong></button>
             <button id="clean-photo" class="menu-row">Photo Mode</button>
             <button id="reopen-letter" class="menu-row" hidden>Birthday Letter</button>
-            <p class="map-credit">Map data © OpenStreetMap contributors · ODbL 1.0<br>www.openstreetmap.org/copyright · Data in hk-map.json<br>Building heights derived from Building, Lands Department, HKSAR Government (CSDI)<br>Terrain from Mapzen · SRTM and GMTED2010 courtesy of USGS</p>
+            <p class="map-credit">Weather data © Open-Meteo · CC BY 4.0<br>Map data © OpenStreetMap contributors · ODbL 1.0<br>www.openstreetmap.org/copyright · Data in hk-map.json<br>Building heights derived from Building, Lands Department, HKSAR Government (CSDI)<br>Terrain from Mapzen · SRTM and GMTED2010 courtesy of USGS</p>
           </section>
           <section id="events-panel" class="pause-grid" hidden>
-            <label>Hong Kong time<select id="time-source"><option value="live">Live Sync (Real Date/Time)</option><option value="custom">Custom Override</option></select></label>
-            <label>Custom date and time<input type="datetime-local" id="custom-time" step="1" min="2026-01-01T00:00" max="2035-12-31T23:59:59" disabled></label>
-            <label>Festival Preview<select id="festival-preview"><option value="auto">Auto</option></select></label>
+            <label data-preview hidden>Device time<select id="time-source"><option value="live">Live</option><option value="custom">Custom Override</option></select></label>
+            <label data-preview hidden>Custom date and time<input type="datetime-local" id="custom-time" step="1" min="2026-01-01T00:00" max="2037-12-31T23:59:59" disabled></label>
+            <label data-preview hidden>Festival Preview<select id="festival-preview"><option value="auto">Auto</option></select></label>
+            <label data-preview hidden>Weather preview<select id="test-weather"><option value="">Live</option><option value="clear">Clear</option><option value="cloud">Cloudy</option><option value="rain">Rain</option><option value="storm">Thunderstorm</option><option value="fog">Fog</option></select></label>
+            <button data-preview hidden class="menu-row" id="end-preview">Return to live</button>
+            <label id="snow-setting">Christmas snow<input id="snow-toggle" type="checkbox"></label>
             <button class="menu-row" id="visit-event">Visit landmark</button>
             <button class="menu-row" id="show-now">Play Symphony of Lights Now</button>
-            <button class="menu-row" id="fireworks-now">Trigger Fireworks</button>
+            <button class="menu-row" data-preview hidden id="fireworks-now">Trigger Fireworks</button>
           </section>
           <section id="wardrobe-panel" class="pause-grid" hidden>
-            <label>小波（白松鼠狗）<select id="outfit-dog"></select></label>
+            <label>Samoyed<select id="outfit-dog"></select></label>
             <label>Ikea shark<select id="outfit-shark"></select></label>
             <div id="gift-list"></div>
           </section>
@@ -140,6 +152,19 @@
             <p class="modal-note" id="alert-status">Local reminders are available in the Android app.</p>
           </section>
         </div>
+      </div>
+      <div id="fragment-modal" class="modal-shell hidden" aria-hidden="true">
+        <section class="modal quest-book" role="dialog" aria-labelledby="fragment-heading">
+          <div class="modal-head"><div><span class="mission-kicker">OPERATION 16/1</span><h2 id="fragment-heading">Birthday fragments</h2></div><button class="close-button" data-close="fragment-modal" aria-label="Close"></button></div>
+          <div class="quest-pages"><div><div id="pieces"></div><button class="menu-row" id="inspect-card" hidden>Open birthday card</button></div><div id="quest-list"></div></div>
+        </section>
+      </div>
+      <div id="birthday-modal" class="modal-shell hidden" aria-hidden="true">
+        <article class="letter-card" role="dialog" aria-labelledby="birthday-heading">
+          <div class="card-picture"></div><div class="card-copy"><span class="mission-kicker">16/01/2027</span>
+          <h2 id="birthday-heading"></h2><p id="birthday-message"></p><img id="birthday-photo" alt="Sumila" hidden>
+          <button class="letter-button" data-close="birthday-modal">Free roam</button></div>
+        </article>
       </div>
       <aside id="reminder-prompt" hidden>
         <strong>Get birthday and festival reminders?</strong>

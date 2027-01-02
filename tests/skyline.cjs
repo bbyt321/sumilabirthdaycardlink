@@ -12,6 +12,7 @@ async function run(){
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text());});
+    await require('./weather-fixture.cjs')(page);
     await page.goto(server.resolvedUrls.local[0]);
     await page.waitForSelector('.is-ready',{state:'attached',timeout:90000});
     assert.deepEqual(errors,[]);
@@ -29,6 +30,7 @@ async function run(){
       const result=await page.evaluate(({theme,eye,focus,fov})=>{
         const g=window.harbour;
         g.paused=true;
+        g.festivals.setClock(Date.parse('2027-06-22T12:00:00+08:00'));
         g.applyTheme(theme);
         g.camera.fov=fov;
         g.camera.updateProjectionMatrix();

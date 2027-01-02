@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {harbourFireworks} from './operation/events/schedule.js';
 
 export const views = {
   wide: { fov: 66, distance: 2.24, shoulder: .49, lift: .70 },
@@ -16,6 +17,25 @@ export class FollowCamera {
   clearance = 1;
 
   update(game, dt, stopCamera) {
+    if(game.festivals?.celebrating){
+      // Keep the player's place while the same camera overlooks the launch pads.
+      const {camera,buildings}=game;
+      const progress=THREE.MathUtils.smoothstep(game.time-game.festivals.finaleAt,0,7);
+      const balcony=buildings.room?.isHome;
+      const fov=balcony?31:47;
+      if(camera.fov!==fov||camera.zoom!==1){
+        camera.fov=fov;camera.zoom=1;camera.updateProjectionMatrix();
+      }
+      if(balcony){
+        camera.position.set(0,1.6,-5.5);
+        camera.lookAt(0,1.66,-6.5);
+      }else{
+        const {x,z}=harbourFireworks;
+        camera.position.set(x-371+45*progress,34+16*progress,z+218+18*progress);
+        camera.lookAt(x,105,z);
+      }
+      return;
+    }
     const {camera, player, cameraYaw, cameraPitch, cameraDistance} = game;
     const ride = player.userData.mounted;
     const photo = document.body.classList.contains('photo-mode');

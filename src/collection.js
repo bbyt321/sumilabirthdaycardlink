@@ -1,6 +1,6 @@
 import {GAME_CONFIG} from '../config.js';
 
-export const names={dog:'小波（白松鼠狗）',shark:'Ikea shark'};
+export const names={dog:'Samoyed',shark:'Ikea shark'};
 export const wardrobe={winterScarf:'Cozy Winter Knit Scarf',birthdayCrown:'Birthday Crown',
   heartSunglasses:'Heart Sunglasses',miniCape:'Mini Cape',partyHat:'Party Hat',
   goldenRibbon:'Golden Ribbon',bunnyEars:'Bunny Ears',santaHat:'Santa Hat'};

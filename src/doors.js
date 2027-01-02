@@ -74,6 +74,14 @@ export class Doors {
     if(!this.cache.has(id))this.cache.set(id,entrance(id));
     return this.cache.get(id);
   }
+  localize(t){
+    for(const [key,label] of Object.entries(this.kit.labels)){
+      const venue=venues[key],map=label.material.map,c=map.image.getContext('2d');
+      c.fillStyle='#0a1c24';c.fillRect(0,0,512,96);c.fillStyle=venue.color;c.fillRect(0,89,512,7);
+      c.font='800 56px sans-serif';c.textAlign='center';c.textBaseline='middle';
+      c.fillText(t(venue.name).toUpperCase(),256,47,490);map.needsUpdate=true;
+    }
+  }
   update({x,z}){
     if(Math.abs(x-this.lastX)+Math.abs(z-this.lastZ)<12)return;
     this.lastX=x;this.lastZ=z;

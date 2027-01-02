@@ -163,7 +163,7 @@ function streetLighting(){
 
 // Streets and parks use the ground mesh's actual elevation. Mask channels encode
 // asphalt, grass and painted lines, independently of the close-up surface detail.
-export function streetSurface(material,{granite,asphalt,wear},lampPower){
+export function streetSurface(material,{granite,asphalt,wear},lampPower,wet){
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=1024;
   const ctx=canvas.getContext('2d');
@@ -174,13 +174,13 @@ export function streetSurface(material,{granite,asphalt,wear},lampPower){
   const anchor=new THREE.Vector2(Infinity,Infinity);
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{districtMask:{value:map},maskOrigin:{value:anchor},
-      pavement:{value:granite},tarmac:{value:asphalt},stains:{value:wear},lampPower,
+      pavement:{value:granite},tarmac:{value:asphalt},stains:{value:wear},lampPower,wet,
       lightMask:{value:lighting.map},lightOrigin:{value:lighting.center}});
     shader.vertexShader='varying vec3 groundPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n groundPos=position;');
     shader.fragmentShader=`varying vec3 groundPos;
       uniform sampler2D districtMask, pavement, tarmac, stains, lightMask;
       uniform vec2 maskOrigin, lightOrigin;
-      uniform float lampPower;
+      uniform float lampPower,wet;
     `+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 rel=(groundPos.xz-maskOrigin)/512.;
       vec4 pattern=texture2D(districtMask,vec2(.5+rel.x,.5-rel.y));
@@ -204,7 +204,9 @@ export function streetSurface(material,{granite,asphalt,wear},lampPower){
       diffuseColor.rgb*=1.-.61*shade.r;
       totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.55,.23)*lampPower*shade.g;
     `).replace('#include <roughnessmap_fragment>',`
-      float roughnessFactor=clamp(surface.a+.18*(stain-.5)+.23*lawn,.32,1.);
+      float dampness=wet*(1.-lawn)*smoothstep(.05,.68,stain);
+      float roughnessFactor=mix(clamp(surface.a+.18*(stain-.5)+.23*lawn,.32,1.),.09,dampness);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.57+vec3(.025,.04,.061),dampness);
     `).replace('#include <normal_fragment_maps>',`
       vec2 slope=(surface.rg*2.-1.)*(1.-smoothstep(12.,48.,length(vViewPosition)));
       normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));

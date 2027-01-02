@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {pastels,TAU} from './festival-art.js';
 import {actorPaint} from './finishes.js';
+import {harbourSparks} from './operation/events/fireworks.js';
+import {harbourFireworks} from './operation/events/schedule.js';
 
 function outline(text) {
   const canvas=document.createElement('canvas');canvas.width=180;canvas.height=84;
@@ -99,7 +101,9 @@ export class Effects {
   constructor(scene) {
     this.pool=Array.from({length:768},()=>({position:new THREE.Vector3(),velocity:new THREE.Vector3(),color:new THREE.Color(),life:0}));
     this.throws=Array.from({length:6},(_,i)=>new THREE.Vector3(.35*Math.sin(i*TAU/6),0,.35*Math.cos(i*TAU/6)));
-    this.shapes=['S','♥','1.16','★'].map(outline);
+    this.shapes=['S','♥','16/1','★'].map(outline);
+    const [letter,heart,date,star]=this.shapes;
+    this.fireworks=harbourSparks(scene,{letter,heart,date,star});
     this.origin=new THREE.Vector3();
     this.next=0;
     this.matrix=new THREE.Matrix4();
@@ -122,9 +126,11 @@ export class Effects {
     for(let i=0;i<n;i++)this.emit(p,pastels[i%5],1,2.2,rain?'rain':'confetti');
   }
 
+  showFireworks(cues,quality){this.fireworks.update(cues,quality);}
+
   firework(camera,yaw,colors,shape=-1,side=0) {
-    const p=camera.position, s=Math.sin(yaw),c=Math.cos(yaw);
-    const o=this.origin.set(p.x-49*s+side*c,p.y+10+Math.random()*3,p.z-49*c-side*s);
+    const s=-.83,c=.56;
+    const o=this.origin.set(harbourFireworks.x+side*6,150,harbourFireworks.z);
     const dots=this.shapes[shape];
     const n=dots?Math.min(145,dots.length):76;
     for(let i=0;i<n;i++){
@@ -133,15 +139,16 @@ export class Effects {
       const dot=dots?.[Math.floor(i*dots.length/n)];
       const x=dot?dot[0]*15:r*Math.sin(a), y=dot?dot[1]*15:r*Math.cos(a);
       const depth=(Math.random()-.5)*(dot?.85:12);
-      item.position.copy(o);item.velocity.set(x*c+s*depth,y+2,depth*c-x*s);
+      item.position.copy(o);item.velocity.set(x*c+s*depth,y+2,depth*c-x*s).multiplyScalar(6);
       item.color.setHex(colors[i%colors.length]);item.type='firework';
-      item.size=dot?.305:.23+Math.random()*.24;item.life=2.4;item.gravity=1.85;
+      item.size=dot?1.8:1.4+Math.random();item.life=2.4;item.gravity=11;
     }
   }
 
   clearSeason(){
     for(const p of this.pool)if(p.type==='rain'||p.type==='confetti'||p.type==='firework')p.life=0;
     this.snow.visible=false;
+    this.showFireworks([]);
   }
 
   trail(p,x,z,color,foam) {
@@ -202,7 +209,9 @@ export class Effects {
     if(this.snow.visible){
       this.snow.position.copy(game.camera.position);
       const pos=this.snow.geometry.attributes.position;
-      for(let i=0;i<pos.count;i++){
+      const count=Math.floor(pos.count*(game.quality?.particles??1));
+      this.snow.geometry.setDrawRange(0,count);
+      for(let i=0;i<count;i++){
         const y=pos.getY(i)-dt*(1.45+i%7*.14);
         pos.setY(i,y<-14?14:y);
         pos.setX(i,pos.getX(i)+dt*.31*Math.sin(i+game.time));

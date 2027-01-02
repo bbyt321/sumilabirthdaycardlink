@@ -4,6 +4,16 @@
 
 An Android birthday sandbox around Victoria Harbour. The APK includes both Blender shores, characters, 28 waterfront display surfaces, building textures, map data and the Meshopt decoder. The game uses Three.js inside Capacitor and saves progress on the phone. Gameplay works offline.
 
+## Operation 16/1
+
+Version 2.0.0 opens in the phone language. Chinese and Cantonese locales use Traditional Chinese. Other locales use English. Choose **Pause → Harbour → Language** to set **English**, **繁體中文** or **Phone language**. The title and pause shortcuts change language immediately. The phone remembers your choice.
+
+Tap **Fragments** to choose any uncompleted mission. Walk to the gold beacon or travel there from the list. The vault in Harbour Bank and the roof lift at Two IFC are behind the display cases. Hold the action button at the vault or antenna until it fills. In the harbour, visit all three buoys and collect the waterproof capsule. On the TST waterfront, drive through the gates, block the cake van to collect its box, or sound the alarm at the pier and evade patrols for 45 seconds. Finish all six in any order. The game saves each reward immediately. Unfinished attempts can be retried.
+
+After the fireworks, close the card to frame it at home and unlock **Replay celebration**. Use **Pause → Harbour → Harbourview Home** to visit the flat. Rest at the bed to restore health and toggle the home starting point. Open the wardrobe by the mirror, greet the other companion at the lounge, switch on the radio or look through the balcony scope. Tap the scene to leave the scope.
+
+Edit the bilingual message and optional image and audio slots in [`birthday.js`](src/operation/birthday.js) before rebuilding. Use local bundled files for private media. The default card uses the harbour artwork. [`assets.js`](src/operation/assets.js) records the two character rigs, sockets, ride seats and reserved slots for future model integrations. Police, pedestrians, rides and decor currently use procedural geometry. The new Samoyed source is [`Samoyed.blend`](blender_scripts/Samoyed.blend).
+
 ## Build the APK
 
 Use Node, pnpm, JDK 21 and the Android SDK with platform 35. Set `JAVA_HOME` and `ANDROID_HOME` before building.
@@ -13,7 +23,7 @@ pnpm install
 pnpm run android:build
 ```
 
-The signed debug build is `android/app/build/outputs/apk/debug/app-debug.apk`. The app opens in landscape. Balanced mode uses adaptive resolution, a 1.375 pixel ratio ceiling and shorter prop distances. High Detail raises the ceiling to 1.5 on touchscreens and draws more distant street furniture.
+The signed debug build is `android/app/build/outputs/apk/debug/app-debug.apk`. The app opens in landscape. Medium uses adaptive resolution up to a pixel ratio of 1.375. Low caps the ratio at 1 and leaves contact shadows enabled. High raises it to 1.5 and draws more distant street furniture.
 
 ## Publish an update
 
@@ -33,11 +43,11 @@ For a closer view of the opposite shore, travel to Tsim Sha Tsui or Wan Chai and
 
 On a phone, tap the portrait beside the minimap to switch companions. The red bar is health and the mint bar is stamina or boost. **Ride** appears within seven metres of a vehicle and becomes **Exit** while riding. The wanted stars appear during a pursuit.
 
-`WASD` or arrow keys move. `Shift` sprints or boosts. `Space` jumps or breaches. `B` borks or tail-slaps. `C` switches between 小波（白松鼠狗） and Ikea shark. `E` or `F` boards a nearby ride. `G` throws a cucumber distraction. Drag the mouse to orbit the camera.
+`WASD` or arrow keys move. `Shift` sprints or boosts. `Space` jumps or breaches. `V` dives. `B` barks or tail-slaps. `C` switches between Samoyed and shark, including while swimming or driving. `E` or `F` interacts or boards a nearby ride. `G` throws a cucumber distraction. Drag the mouse to orbit the camera.
 
 Use the weapon icon or `Q` to cycle owned weapons. You start with the water blaster, foam cannon and stun baton. Face a nearby target with the camera and hold the red crosshair or `R` to attack. The red bar shows health. Kappa patrols respond to attacks and return you to the pier at zero health. Health recovers after ten seconds without damage. Birthday celebrations suspend combat.
 
-Tap the circular minimap to open the harbour chart. Choose Central, Tsim Sha Tsui, Wan Chai, West Kowloon, North Point or Kai Tak to fast travel. The main menu provides graphics, audio and unstuck controls. Mission progress is saved in `localStorage` under `vhc-save`.
+Tap the top-left radar to open the chart. Pinch to zoom, drag to pan and tap to mark a waypoint. Choose a layer to filter icons. The compass below the radar toggles north lock. Choose Central, Tsim Sha Tsui, Wan Chai, West Kowloon, North Point or Kai Tak to fast travel. Mission progress is saved in `localStorage` under `vhc-save` with a previous snapshot at `vhc-backup`.
 
 ## Buildings and trading
 
@@ -49,9 +59,9 @@ Both companions share an eight-slot backpack. Use its icon or `I` to check the c
 
 ## Festivals and gifts
 
-Pause and open **Festivals** to visit a preview, choose a custom Hong Kong date or play the light show. Select **Live Sync** to resume real time. Photo Mode hides the HUD until a tap or Escape. The five gift locations, unlocks, letter and marquee messages are in [`config.js`](./config.js). Choose outfits separately in **Wardrobe**. Reach Cake Island during Birthday Mode or after collecting the five gifts. Dismiss the letter to unlock Sandbox Mode. Two optional memory photos are stored locally on this device.
+The device clock drives the harbour lighting and festival dates. Weather uses Open-Meteo at Victoria Harbour every 25 minutes with a cached or clear offline fallback. Change **Pause → Harbour → Environment** for manual conditions. Tap the version number in Pause five times to preview a specific date, holiday, weather or fireworks. **Return to live** ends the preview. The five original gift locations, unlocks and letter remain in [`config.js`](./config.js). Reach Cake Island during Birthday Mode or after collecting all five gifts to open the original letter. Two optional memory photos are stored locally on this device.
 
-The calendar uses [Hong Kong Observatory conversion tables](https://www.hko.gov.hk/en/gts/time/conversion.htm) for 2026 through 2035 and one extra year for scheduling. The 20:00 show uses an original Web Audio score. The music-box chime uses Mildred J. Hill's 1893 melody from *Good-Morning to All*, published in *Song Stories for the Kindergarten*.
+The lunar calendar uses [Hong Kong Observatory conversion tables](https://www.hko.gov.hk/en/gts/time/conversion.htm) for 2026 through 2037. The 20:00 show uses an original Web Audio score. The music-box chime uses Mildred J. Hill's 1893 melody from *Good-Morning to All*, published in *Song Stories for the Kindergarten*.
 
 The Android opt-in schedules the next twelve months of festival reminders on the device. The separate daily 19:55 alert starts off. Android may delay delivery while idle. Previews never change scheduled reminders. No exact alarm permission or cloud messaging service is used.
 
@@ -69,15 +79,17 @@ With Playwright and Chromium installed, run these commands from the project root
 
 ```bash
 pnpm test
+node tests/operation.cjs
 node tests/festivals.cjs
 node tests/play.cjs --source
 node tests/play.cjs --source --buildings
 node tests/skyline.cjs
 node tests/harbour-views.cjs
 node tests/detail.cjs
-node tests/play.cjs docs/*.apk --quick
-node tests/play.cjs docs/*.apk --buildings
-node tests/play.cjs docs/*.apk --updates
+node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.0.apk --quick
+node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.0.apk --language
+node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.0.apk --buildings
+node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.0.apk --updates
 node tests/download.cjs
 ```
 

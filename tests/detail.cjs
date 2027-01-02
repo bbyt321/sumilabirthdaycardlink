@@ -16,6 +16,7 @@ async function run(){
     function report(message){errors.push(message);console.error(message);}
     page.on('pageerror',err=>report(err.message));
     page.on('console',msg=>{if(msg.type()==='error')report(msg.text());});
+    await require('./weather-fixture.cjs')(page);
     await page.goto(server.resolvedUrls.local[0]);
     await page.waitForFunction(()=>document.querySelector('.is-ready')||document.querySelector('#loading-status').textContent.includes('Could not load'),null,{timeout:90000});
     assert.deepEqual(errors,[]);
@@ -31,7 +32,7 @@ async function run(){
       ['convertible','sunset',[-85,1.86,-442],[-81,.82,-446],38],
       ['pier','sunset',[-861,1.34,394.1],[-859.44,.62,392.21],49],
       ['patrol','day',[-872,1.12,389],[-871,1.22,386],52],
-      ['pomeranian','day',[-871.5,.38,389.91],[-872,.248,389],42],
+      ['samoyed','day',[-871.5,.44,390.16],[-872,.33,389],42],
       ['shark','sunset',[-675.02,.12,130.67],[-676,-.25,130],34],
       ['lamps','night',[-874,2.1,389],[-880,1.34,382],59]
     ];
@@ -41,8 +42,8 @@ async function run(){
         g.applyTheme(theme);g.camera.fov=fov;g.camera.updateProjectionMatrix();
         g.camera.position.set(...eye);g.camera.lookAt(...focus);
         p.set(focus[0],name==='shark'?-.474:0,focus[2]);
-        g.player.visible=['pomeranian','shark'].includes(name);
-        g.dog.visible=name==='pomeranian';g.shark.visible=name==='shark';
+        g.player.visible=['samoyed','shark'].includes(name);
+        g.dog.visible=name==='samoyed';g.shark.visible=name==='shark';
         g.player.rotation.y=name==='shark'?.27:0;
         g.contact.visible=g.dog.visible;g.contact.position.set(p.x,.008,p.z);
         g.updateWorld(0);g.world.update(p,g.camera,3,false);g.updateSun();

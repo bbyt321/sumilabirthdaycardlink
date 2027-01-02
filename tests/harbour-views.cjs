@@ -17,6 +17,7 @@ async function run(){
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text());});
+    await require('./weather-fixture.cjs')(page);
     await page.goto(server.resolvedUrls.local[0]);
     await page.waitForSelector('.is-ready',{state:'attached',timeout:120000});
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('.is-ready')).opacity==='0');

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -52,11 +52,6 @@ if (verify) {
   writeFileSync('update.json', json);
   writeFileSync('docs/index.html', updated);
   writeFileSync('index.html', homepage);
-  if (previous && previous.version !== version) {
-    for (const folder of ['docs', '.']) {
-      const old = join(folder, apkName(previous.version));
-      if (existsSync(old) && createHash('sha256').update(readFileSync(old)).digest('hex') === previous.sha256) unlinkSync(old);
-    }
-  }
+  // Keep old signed builds available for existing download links and rollback.
 }
 console.log(`Verified ${target} (${size} bytes, SHA-256 ${sha256})`);

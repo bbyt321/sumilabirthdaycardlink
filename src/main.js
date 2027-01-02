@@ -16,15 +16,21 @@ import { bindReminders } from './reminders.js';
 import { Crowd,Combat } from './crowd.js';
 import { loadPack } from './inventory.js';
 import { Buildings } from './buildings.js';
+import { operationSave, presets, readSave, writeSave } from './operation/progress.js';
+import { bindLanguage } from './operation/locale.js';
+import { Environment } from './operation/environment.js';
+import { Pursuit } from './operation/pursuit.js';
+import { Missions } from './operation/missions.js';
+import { bindBirthday } from './operation/birthday.js';
 import './style.css';
 import './hud.css';
+import './operation/ui.css';
 
 const TAU = Math.PI * 2;
 const places=layout.points;
 const point=([x,z])=>({x,z});
 const SPAWN = new THREE.Vector3(places.spawn[0],0,places.spawn[1]);
 const THEME_ORDER = ['day', 'sunset', 'night'];
-const THEME_LABELS = { day: 'DAY', sunset: 'SUNSET', night: 'NIGHT' };
 const THEME_COLORS = {
   day: { sky:0x347ac4, fog:0xbcdceb, water:0x126677, sun:0xffefd6, hemi:0xc3e0ff, bounce:0xbba890,
     direction:[.48,.92,-.86], intensity:3.32, fill:1.79 },
@@ -38,7 +44,7 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const lerp = (a, b, t) => a + (b - a) * t;
 const damp = (a, b, lambda, dt) => lerp(a, b, 1 - Math.exp(-lambda * dt));
 const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const formatStars = (level) => Array.from({ length: 5 }, (_, index) => `<span class="${index < level ? 'active' : ''}">★</span>`).join('');
+const formatStars = (level) => Array.from({ length: 3 }, (_, index) => `<span class="${index < level ? 'active' : ''}">★</span>`).join('');
 
 function material(color, options = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0.06, ...options });
@@ -487,6 +493,13 @@ class HarbourGame {
     this.audioEnabled = true;
     this.graphicsHigh = false;
     this.state = this.loadState();
+    this.audioEnabled=this.state.operation.audio;
+    this.audio.muted=!this.audioEnabled;
+    this.quality=presets[this.state.operation.quality];
+    this.graphicsHigh=this.state.operation.quality==='high';
+    this.weather='clear';this.bustedUntil=0;
+    this.makeVehicle=createVehicle;
+    bindLanguage(this);
     this.cameraDistance = views[this.state.cameraView].distance;
     this.theme = this.state.theme;
     this.missionData = this.createMissionData();
@@ -501,13 +514,14 @@ class HarbourGame {
 
   loadState() {
     try {
-      const parsed = JSON.parse(localStorage.getItem('vhc-save') || '{}');
+      const parsed = readSave(localStorage);
       const inventory=collection(parsed);
       return {
         character: parsed.character === 'shark' ? 'shark' : 'dog',
         pack: loadPack(parsed.pack),
         cameraView: Object.hasOwn(views, parsed.cameraView) ? parsed.cameraView : 'wide',
-        wanted: clamp(Number(parsed.wanted) || 0, 0, 5),
+        wanted: clamp(Math.floor(Number(parsed.wanted) || 0), 0, 3),
+        operation:operationSave(parsed.operation,navigator.language),
         missions: [0,1,2].map(i=>!!parsed.missions?.[i]).concat(inventory.giftIds.length===GAME_CONFIG.gifts.length),
         ...inventory,
         rallyProgress: Number(parsed.rallyProgress) || 0,
@@ -515,12 +529,14 @@ class HarbourGame {
         theme: parsed.theme in THEME_COLORS ? parsed.theme : this.theme
       };
     } catch {
-      return { character: 'dog', pack:loadPack(), cameraView:'wide', wanted: 0, missions: [false, false, false, false], ...collection(), rallyProgress: 0, finale: false, theme: this.theme };
+      return { character: 'dog', pack:loadPack(), cameraView:'wide', wanted: 0, missions: [false, false, false, false], ...collection(), operation:operationSave(null,navigator.language), rallyProgress: 0, finale: false, theme: this.theme };
     }
   }
 
   saveState() {
-    localStorage.setItem('vhc-save', JSON.stringify({
+    if(this.festivals?.override!=null||this.previewState)return false;
+    const ok=writeSave(localStorage,{
+      operation:this.state.operation,
       character: this.state.character,
       pack: this.state.pack,
       cameraView: this.state.cameraView,
@@ -531,8 +547,47 @@ class HarbourGame {
       eggMask:this.state.eggMask,eggYear:this.state.eggYear,treats:this.state.treats,
       rallyProgress: this.state.rallyProgress,
       finale: this.state.finale,
-      theme: this.festivals?.beforeNight??this.theme
-    }));
+      theme:this.state.theme
+    });
+    if(!ok)this.showToast('Save unavailable');
+    return ok;
+  }
+
+  enterPreview(){
+    if(this.previewState)return;
+    this.previewState=structuredClone(this.state);
+    this.previewHP=this.combat.health;
+    this.quests?.cancel();
+  }
+
+  leavePreview(){
+    if(!this.previewState)return;
+    const {pack,operation}=this.state;
+    const saved=this.previewState;
+    this.previewState=null;
+    Object.assign(pack,saved.pack);
+    // UI bindings retain the live references to these two objects.
+    Object.assign(operation,saved.operation);
+    Object.assign(this.state,saved,{pack,operation});
+    this.combat.health=this.previewHP;
+    this.audioEnabled=operation.audio;
+    this.audio.muted=!this.audioEnabled;
+    document.getElementById('audio-value').textContent=this.audioEnabled?'ON':'MUTED';
+    document.getElementById('snow-toggle').checked=operation.snow;
+    document.getElementById('camera-view').value=this.state.cameraView;
+    this.cameraDistance=views[this.state.cameraView].distance;
+    document.getElementById('environment').value=operation.environment;
+    this.dog.visible=this.state.character==='dog';this.shark.visible=!this.dog.visible;
+    this.combat.select(pack.equipped);
+    this.gifts.forEach((gift,i)=>{gift.visible=!this.state.giftIds.includes(GAME_CONFIG.gifts[i].id);});
+    this.rallyMarkers.forEach((marker,i)=>{marker.visible=!this.state.missions[2]&&i>=this.state.rallyProgress;});
+    this.cakeMarker.visible=!this.state.missions[1];this.ferryMarker.visible=!this.state.missions[0];
+    this.previewWeather='';
+    this.setQuality(operation.quality);
+    this.refreshLanguage?.();
+    this.refreshMap?.();this.refreshFragments?.();
+    this.buildings?.room?.refresh?.();
+    this.quests?.cancel();
   }
 
   createMissionData() {
@@ -562,7 +617,7 @@ class HarbourGame {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !!this.quality.shadows;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.fog = new THREE.FogExp2(0x86b9c4, 0.0015);
@@ -634,23 +689,33 @@ class HarbourGame {
     this.crowd=new Crowd(this.scene);
     this.combat=new Combat(this);
     this.buildings=new Buildings(this);
+    this.environment=new Environment(this,THEME_COLORS);
+    this.environment.update(0,true);
+    this.pursuit=new Pursuit(this);
+    this.quests=new Missions(this);
+    bindBirthday(this);
     this.bindUI();
     bindFestivals(this);
-    bindReminders((festival,title)=>this.festivals.notify(festival,title));
+    this.refreshReminders=bindReminders((festival,title)=>this.festivals.notify(festival,title),
+      ()=>this.previewState?.operation.language??this.state.operation.language);
     bindChart(this,layout);
     this.bindCamera();
+    this.setQuality(this.state.operation.quality);
+    if(this.state.operation.home&&this.state.operation.card!=='pending')this.buildings.enterHome();
     this.updateCamera(1);
     this.updateWorld(0);
     this.world.update(this.player.position,this.camera,0,this.graphicsHigh);
     this.updateSun();
-    this.renderer.compile(this.scene, this.camera);
-    this.renderer.render(this.scene,this.camera);
+    const initialScene=this.buildings.room?.scene??this.scene;
+    this.renderer.compile(initialScene, this.camera);
+    this.renderer.render(initialScene,this.camera);
     this.setLoadProgress(100, 'Harbour ready');
     window.setTimeout(() => {
       this.loading.classList.add('is-ready');
       this.hud.classList.remove('hidden');
       this.updateHud();
       this.updates.check();
+      if(this.state.operation.card==='pending')this.startBirthday();
       this.animate();
     }, 380);
   }
@@ -697,15 +762,18 @@ class HarbourGame {
     };
     document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => this.toggleModal(button.dataset.close, false)));
     document.querySelector('#graphics-button').addEventListener('click', () => {
-      this.graphicsHigh = !this.graphicsHigh;
-      document.querySelector('#graphics-value').textContent = this.graphicsHigh ? 'HIGH DETAIL' : 'BALANCED';
-      this.pixelCap=1.25;
-      this.onResize();
-      this.showToast(this.graphicsHigh ? 'High detail enabled' : 'Balanced mode enabled');
+      const keys=Object.keys(presets);
+      this.setQuality(keys[(keys.indexOf(this.state.operation.quality)+1)%keys.length]);
+      this.saveState();
     });
+    const env=document.getElementById('environment');
+    env.value=this.state.operation.environment;
+    env.onchange=()=>{this.previewWeather='';this.state.operation.environment=env.value;this.environment.update(0,true);this.saveState();};
+    document.querySelector('#audio-value').textContent=this.audioEnabled?'ON':'MUTED';
     document.querySelector('#audio-button').addEventListener('click', () => {
       this.audioEnabled = !this.audioEnabled;
       this.audio.muted = !this.audioEnabled;
+      this.state.operation.audio=this.audioEnabled;this.saveState();
       document.querySelector('#audio-value').textContent = this.audioEnabled ? 'ON' : 'MUTED';
       if (this.audioEnabled) this.audio.chirp();
     });
@@ -724,7 +792,7 @@ class HarbourGame {
     });
     document.addEventListener('visibilitychange',()=>{
       if(document.hidden){this.input.reset();this.saveState();}
-      else {this.clock.getDelta(); this.onResize();this.festivals.refresh(); this.updates.check();}
+      else {this.clock.getDelta();this.onResize();this.festivals.refresh();this.environment.climate.refresh();this.environment.update(0,true);this.updates.check();}
     });
     this.canvas.addEventListener('webglcontextlost',event=>event.preventDefault());
     this.canvas.addEventListener('webglcontextrestored',()=>location.reload());
@@ -776,7 +844,8 @@ class HarbourGame {
     if (!element) return;
     const visible = force ?? element.classList.contains('hidden');
     if(id==='pause-menu'&&visible)this.refreshPanel();
-    if(id==='letter-modal'&&!visible)this.festivals.dismissLetter();
+    if(id==='letter-modal'&&!visible){this.state.finale=true;this.saveState();}
+    if(id==='birthday-modal'&&!visible)this.closeCard();
     element.classList.toggle('hidden', !visible);
     element.setAttribute('aria-hidden', String(!visible));
     if (id === 'update-modal') {
@@ -786,10 +855,14 @@ class HarbourGame {
       }
     }
     this.paused=Boolean(document.querySelector('.modal-shell:not(.hidden)'));
+    this.holdInteraction=this.quests.holding=false;
     this.input.reset();
   }
 
   resetPlayerAtPier(stop=places.travel[0]) {
+    this.quests?.cancel();
+    this.pursuit?.clear();
+    this.bustedUntil=0;document.getElementById('busted').hidden=true;
     this.buildings.leave();
     const mounted = this.player.userData.mounted;
     if (mounted) mounted.userData.mounted = false;
@@ -818,48 +891,59 @@ class HarbourGame {
     if (!this.renderer) return;
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
-    const cap=this.input.touchDevice ? (this.graphicsHigh?1.5:this.pixelCap) : (this.graphicsHigh?2:1.5);
+    const cap=Math.min(this.quality.cap,this.graphicsHigh?1.5:this.pixelCap);
     this.renderer.setDrawingBufferSize(innerWidth,innerHeight,Math.min(devicePixelRatio,cap));
     this.renderer.shadowMap.needsUpdate=true;
   }
 
-  applyTheme(theme) {
+  setQuality(key){
+    this.state.operation.quality=key;this.quality=presets[key];this.graphicsHigh=key==='high';
+    this.pixelCap=Math.min(1.25,this.quality.cap);
+    this.renderer.shadowMap.enabled=!!this.quality.shadows;
+    this.nextShadow=0;
+    document.querySelector('#graphics-value').textContent=key[0].toUpperCase()+key.slice(1);
+    this.onResize();this.environment.update(0,true);
+  }
+
+  applyTheme(theme,palette=THEME_COLORS[theme]) {
+    const changed=this.theme!==theme;
     this.theme = theme;
-    const palette = THEME_COLORS[theme];
-    this.scene.background = new THREE.Color(palette.sky);
+    this.sunDirection=palette.direction;
+    if(!this.scene.background)this.scene.background=new THREE.Color();
+    this.scene.background.setHex(palette.sky);
     this.scene.fog.color.setHex(palette.fog);
-    this.scene.fog.density = theme === 'night' ? .00030 : theme === 'sunset' ? .00036 : .00032;
+    this.scene.fog.density = palette.density??(theme === 'night' ? .00030 : theme === 'sunset' ? .00036 : .00032);
     this.sun.color.setHex(palette.sun);
     this.sun.intensity = palette.intensity;
     this.hemi.color.setHex(palette.hemi);
     this.hemi.groundColor.setHex(palette.bounce);
     this.hemi.intensity = palette.fill;
     this.world.setTheme(theme,palette);
-    this.updateSun();
-    this.controls.theme(theme);
-    this.saveState();
+    if(changed||palette===THEME_COLORS[theme]){this.updateSun();this.controls.theme(theme);}
   }
 
   cycleTheme() {
     const next = THEME_ORDER[(THEME_ORDER.indexOf(this.theme) + 1) % THEME_ORDER.length];
-    this.applyTheme(next);
-    this.showToast(`${THEME_LABELS[next]} harbour lighting`);
+    this.state.operation.environment=next;
+    document.getElementById('environment').value=next;
+    this.environment.update(0,true);this.saveState();
+    this.showToast(next[0].toUpperCase()+next.slice(1));
   }
 
   switchCharacter() {
-    if (this.player.userData.actionCooldown > 0 || this.paused) return;
-    if (this.player.userData.mounted) this.tryRide();
+    if (this.paused || this.bustedUntil) return;
     this.state.character = this.state.character === 'dog' ? 'shark' : 'dog';
     this.dog.visible = this.state.character === 'dog';
     this.shark.visible = !this.dog.visible;
     const active = this.dog.visible ? this.dog : this.shark;
     active.scale.setScalar(0.12);
     this.player.userData.morphModel = active;
-    this.player.userData.actionCooldown = 0.55;
+    this.buildings.room?.refresh?.();
     this.effects.emit(this.player.position, this.state.character === 'dog' ? 0xf4f0de : 0x83e5d4, 16, 2.5);
     this.audio.splash();
     this.showToast(names[this.state.character]);
     this.saveState();
+    this.hudTime=0;
     this.updateHud();
   }
 
@@ -872,7 +956,7 @@ class HarbourGame {
     this.player.userData.actionCooldown = isDog ? 0.9 : 1.15;
     this.effects.emit(origin, isDog ? 0xf8eee0 : 0x8bd9e4, 22, isDog ? 4.5 : 5.5);
     this.effects.shock(this.player.position, isDog ? 0xf4c76d : 0x83e5d4, isDog ? 15 : 18);
-    if (isDog) this.audio.bark(); else this.audio.splash();
+    if (isDog) { this.audio.bark();this.pursuit.bark();this.radarPing?.('bark',origin); } else this.audio.splash();
     let impacted = false;
     this.kappas.forEach((kappa) => {
       if (!this.festivals.celebrating && flatDistance(this.player.position, kappa.position) < 18) {
@@ -881,9 +965,9 @@ class HarbourGame {
         kappa.userData.distracted = 0;
         kappa.rotation.z = 0.32;
         impacted = true;
-        this.state.wanted = clamp(this.state.wanted + (isDog ? 1 : 0), 0, 5);
       }
     });
+    if(impacted&&isDog)this.raiseWanted(1);
     if (impacted) this.showToast(isDog ? 'Bork shockwave soaked a Kappa' : 'Tail slap sent a Kappa boat sideways');
     this.festivals.hunt?.crack(isDog?15:18);
     if (isDog && !this.state.missions[2]) {
@@ -942,7 +1026,7 @@ class HarbourGame {
     this.velocity.setScalar(0);
     this.player.position.copy(nearest.position);
     this.player.userData.vertical=this.player.userData.verticalVelocity=0;
-    this.player.visible=false;
+    this.player.visible=true;
     this.audio.horn();
     this.showToast(nearest.userData.isBoat ? 'Harbour boat boarded' : 'Ride boarded');
   }
@@ -959,12 +1043,20 @@ class HarbourGame {
   }
 
   catchPlayer() {
+    if(this.bustedUntil||this.festivals.celebrating||this.buildings.room?.isHome)return;
     this.effects.emit(this.player.position, 0xb7e4de, 28, 5);
-    this.resetPlayerAtPier();
-    this.audio.splash();
-    this.showToast('Splash & detain. Back to Central Pier.');
-    this.saveState();
-    this.updateHud();
+    this.bustedUntil=this.time+3;this.input.reset();this.quests.cancel();this.pursuit.clear();
+    this.audio.splash();this.saveState();
+    document.getElementById('busted').hidden=false;
+  }
+
+  raiseWanted(stars){this.pursuit.raise(stars);}
+
+  recover(){
+    const distance=stop=>Math.hypot(this.player.position.x-stop[1],this.player.position.z-stop[2]);
+    const stops=[...places.travel,['Central Pier',-908,390,-.62]];
+    const nearest=stops.sort((a,b)=>distance(a)-distance(b))[0];
+    this.resetPlayerAtPier(nearest);this.input.reset();this.saveState();this.updateHud();
   }
 
   completeMission(index) {
@@ -981,20 +1073,30 @@ class HarbourGame {
     this.updateHud();
   }
 
+  deferGiftHere() {
+    this.deferredGift=this.gifts.find(g=>g.visible&&flatDistance(this.player.position,g.position)<5);
+  }
+
   checkMissionTriggers() {
     const position = this.player.position;
+    if(this.quests.active||this.quests.tracked||this.bustedUntil||this.festivals.celebrating||this.state.wanted){
+      this.deferGiftHere();
+      return;
+    }
+    if(this.deferredGift&&flatDistance(position,this.deferredGift.position)>=5)this.deferredGift=null;
     if (!this.state.missions[0] && flatDistance(position, this.ferryMarker.position) < 18 && (this.state.character === 'shark' || this.player.userData.mounted?.userData.isBoat) && isWater(position.x,position.z)) this.completeMission(0);
     if (!this.state.missions[1] && !this.player.userData.mounted && this.state.character === 'dog' && flatDistance(position, this.cakeMarker.position) < 5) this.completeMission(1);
     if (!this.state.missions[3]) {
-      const gift = this.gifts.find(g=>g.visible&&flatDistance(position,g.position)<5);
+      const gift = this.gifts.find(g=>g!==this.deferredGift&&g.visible&&flatDistance(position,g.position)<5);
       if (gift && !document.body.classList.contains('photo-mode')) {
         const item=GAME_CONFIG.gifts[gift.userData.index];
         gift.visible = false;
         this.state.giftIds.push(item.id);
         this.state.giftProgress=this.state.giftIds.length;
         if(!this.state.unlocked.includes(item.unlock))this.state.unlocked.push(item.unlock);
-        document.querySelector('#gift-title').textContent=item.title;
-        document.querySelector('#gift-message').textContent=item.message;
+        const english=this.state.operation.language==='en';
+        document.querySelector('#gift-title').textContent=english?item.place:item.title;
+        document.querySelector('#gift-message').textContent=english?GAME_CONFIG.giftMessagesEN[gift.userData.index]:item.message;
         document.querySelector('#gift-unlock').textContent=`${wardrobe[item.unlock]} · ${this.state.giftProgress} / 5`;
         this.effects.confetti(position,28);this.audio.chirp();
         this.toggleModal('gift-modal',true);
@@ -1006,7 +1108,7 @@ class HarbourGame {
   }
 
   openLetter() {
-    const letter=GAME_CONFIG.letter;
+    const letter=this.state.operation.language==='en'?GAME_CONFIG.letterEN:GAME_CONFIG.letter;
     document.querySelector('#letter-title').textContent = letter.title;
     document.querySelector('#letter-date').textContent=letter.date;
     document.querySelector('#letter-message').textContent = letter.paragraphs.join('\n\n');
@@ -1016,6 +1118,7 @@ class HarbourGame {
   }
 
   updatePlayer(dt) {
+    if (this.input.consume('switch')) this.switchCharacter();
     const input = this.input.getMoveVector();
     const mounted = this.player.userData.mounted;
     const moveAmount = input.magnitude;
@@ -1027,9 +1130,8 @@ class HarbourGame {
     if(currentResource<=.01) this.recovering=true;
     if(currentResource>=28) this.recovering=false;
     const sprinting = this.input.isDown('sprint') && moveAmount > 0.1 && !this.recovering;
-    let speed = isDog ? 6.4 : 21;
-    if (inSea && isDog) speed = 2.8;
-    if (!inSea && !isDog) speed = 5.4;
+    let speed = isDog ? 6.4 : 5.8;
+    if(inSea)speed=7.4*(isDog?(this.weather==='storm'?.84:1):1.5);
     if(room)speed=3.6;
     if (mounted) speed = mounted.userData.speed * (mounted.userData.isBoat ? 1.2 : 1);
     const wantsBoost = sprinting;
@@ -1040,8 +1142,9 @@ class HarbourGame {
       this.player.userData.promptCooldown = 5;
     }
     this.player.userData.promptCooldown -= dt;
-    if (sprinting && moveAmount > 0.1) this.state.resource = clamp((this.state.resource ?? 100) - dt * 20, 0, 100);
-    else this.state.resource = clamp((this.state.resource ?? 100) + dt * 15, 0, 100);
+    const diving=inSea&&!mounted&&this.input.isDown('dive')&&!this.recovering;
+    const drain=(sprinting?20:0)+(diving?20:0);
+    this.state.resource=clamp(currentResource+dt*(drain?-drain:15),0,100);
 
     const c=Math.cos(this.cameraYaw),s=Math.sin(this.cameraYaw);
     const dir=this.direction.set(input.x*c+input.y*s,0,input.y*c-input.x*s);
@@ -1068,7 +1171,7 @@ class HarbourGame {
     }
     const cake=room?0:this.festivals.floor(p.x,p.z);
     const ground=cake??groundAt(p.x,p.z);
-    if (mounted) mounted.position.set(p.x,ground,p.z);
+    if (mounted) {mounted.position.set(p.x,ground,p.z);this.player.rotation.y=mounted.rotation.y+Math.PI/2;}
     inSea = cake===null&&isWater(p.x,p.z);
     if(this.input.consume('jump') && !mounted && !room) this.jump();
     if(inSea && moveAmount>.3 && this.time>this.wakeAt) {
@@ -1082,7 +1185,9 @@ class HarbourGame {
       this.player.userData.verticalVelocity = 0;
       this.player.userData.jumpCount = 0;
     }
-    this.player.position.y = data.vertical+(inSea && !mounted ? (isDog?-.573:-.474)+Math.sin(this.time*3)*.012 : ground+.003);
+    const canDive=inSea&&!mounted&&!room;
+    data.dive=canDive?damp(data.dive||0,diving?.65:0,7,dt):0;
+    this.player.position.y = data.vertical+(canDive ? (isDog?-.573:-.474)+Math.sin(this.time*3)*.012-data.dive : ground+.003);
     this.contact.position.set(p.x,ground+.009,p.z);
     this.contact.visible=!inSea&&!mounted;
     this.contact.material.opacity=Math.max(.08,1-data.vertical*.34);
@@ -1093,8 +1198,8 @@ class HarbourGame {
     if(this.input.consume('weapon'))this.combat.cycle();
     if(!room&&(this.input.consume('fire')||this.input.isDown('fire')))this.combat.fire();
     if (!room&&this.input.consume('action')) this.performAction();
-    if (this.input.consume('switch')) this.switchCharacter();
     if (!room&&this.input.consume('cucumber')) this.tossCucumber();
+    this.quests.holding=this.holdInteraction||this.input.isDown('ride');
     if (this.input.consume('ride')&&!this.buildings.interact()&&!room) this.tryRide();
     const activeModel = isDog ? this.dog : this.shark;
     let modelScale = 1;
@@ -1106,7 +1211,7 @@ class HarbourGame {
       }
     }
     activeModel.scale.setScalar(modelScale);
-    if(!mounted)animateCompanion(activeModel,isDog,inSea,moveAmount,dt,this.time,data.vertical>.08,data.actionCooldown);
+    animateCompanion(activeModel,isDog,inSea,moveAmount,dt,this.time,data.vertical>.08,data.actionCooldown,this.player.userData.mounted);
   }
 
   updateWorld(dt) {
@@ -1137,59 +1242,7 @@ class HarbourGame {
     });
   }
 
-  updateKappas(dt) {
-    this.kappas.forEach((kappa) => {
-      const data = kappa.userData;
-      if(!data.hp){
-        if(this.time<data.returnAt&&!this.festivals.celebrating){kappa.visible=false;return;}
-        data.hp=100;data.dizzy=0;data.dishWater.visible=true;kappa.position.copy(data.home);kappa.rotation.z=0;
-      }
-      const distance = flatDistance(kappa.position,this.player.position);
-      kappa.visible=distance<148;
-      if(distance>180 && !data.dizzy && !data.distracted) return;
-      if(this.festivals.celebrating){
-        const clap=.5+.5*Math.sin(this.time*TAU*2);
-        kappa.position.y=(data.role==='sea'?-.26:groundAt(kappa.position.x,kappa.position.z))+.063*clap;
-        kappa.rotation.y=Math.atan2(kappa.position.x-this.player.position.x,kappa.position.z-this.player.position.z);
-        data.arms.children[0].position.x=-(.49-.32*clap);
-        data.arms.children[1].position.x=.49-.32*clap;
-        if(distance<45&&this.time>data.nextThrow){this.effects.confetti(kappa.position,9);data.nextThrow=this.time+1;}
-        return;
-      }
-      if (data.dizzy > 0) {
-        data.dizzy -= dt;
-        kappa.rotation.z = Math.sin(this.time * 12) * 0.28;
-        if (data.dizzy <= 0) {
-          kappa.rotation.z = 0;
-          data.dishWater.visible = true;
-          data.distractTarget = null;
-        }
-        return;
-      }
-      const direction=this.patrolDirection;
-      if (data.distracted > 0 && data.distractTarget) {
-        data.distracted -= dt;
-        direction.set(data.distractTarget.x-kappa.position.x,0,data.distractTarget.z-kappa.position.z);
-        if(direction.lengthSq()<4) direction.setScalar(0);
-        else direction.normalize().multiplyScalar(data.speed*.85);
-        if (data.distracted <= 0) data.distractTarget = null;
-      } else if (this.state.wanted > 0 && distance < 175) {
-        direction.subVectors(this.player.position,kappa.position).setY(0).normalize().multiplyScalar(data.speed*(1+this.state.wanted*.08));
-        if (distance < 2.75 && this.player.userData.vertical < 0.8) {
-          if(this.festivals.hunt&&this.time-this.combat.hitAt>=1.1)this.effects.confetti(kappa.position,24);
-          this.combat.hurt(14+this.state.wanted*3);
-        }
-      } else {
-        direction.set(Math.sin(this.time * .55+kappa.position.z)*.8,0,Math.cos(this.time*.46+kappa.position.x)*.55);
-      }
-      const mode=data.role==='land'?'car':'boat', p=kappa.position;
-      if(passable(p.x+direction.x*dt,p.z,0,mode)) p.x+=direction.x*dt;
-      if(passable(p.x,p.z+direction.z*dt,0,mode)) p.z+=direction.z*dt;
-      kappa.rotation.y=Math.atan2(-direction.x,-direction.z);
-      p.y=data.role==='sea'?-.26+Math.sin(this.time*2)*.05:groundAt(p.x,p.z);
-      data.beacon.material.color.setHex(Math.sin(this.time * 8) > 0 ? (data.role === 'sea' ? 0x4bc9ed : 0xf05f5d) : 0xf4d36c);
-    });
-  }
+  updateKappas(dt) {this.pursuit.update(dt);}
 
   updateCamera(dt) {
     this.follow.update(this, dt, this.buildings.room?.stopCamera ?? stopCamera);
@@ -1205,9 +1258,13 @@ class HarbourGame {
       this.lastWanted=this.state.wanted;
       const stars=document.querySelector('#wanted-stars');
       stars.hidden=!this.state.wanted;
-      stars.setAttribute('aria-label',`Wanted level ${this.state.wanted} of 5`);
+      stars.setAttribute('aria-label',`Wanted level ${this.state.wanted} of 3`);
       stars.innerHTML=formatStars(this.state.wanted);
     }
+    const swimming=!this.buildings.room&&!this.player.userData.mounted&&isWater(this.player.position.x,this.player.position.z);
+    document.querySelector('[data-control=dive]').hidden=!swimming;
+    document.querySelector('[data-control=cucumber]').hidden=swimming;
+    this.refreshFragments?.();
     if(this.buildings.room)return this.buildings.drawRoom();
     const count = this.state.missions.filter(Boolean).length;
     const nextIndex = this.state.missions.findIndex((complete) => !complete);
@@ -1225,6 +1282,13 @@ class HarbourGame {
     }else if(f.hunt){objective='Egg hunt complete';progress=`${this.state.treats} treats`;target=null;}
     else if(this.cake.visible&&!this.state.finale){target=this.cake;objective='Cake Island';progress='';}
     else if(this.state.finale&&nextIndex<0){objective='Sandbox Mode';progress='';}
+    const quest=this.quests?.objective();
+    if(quest){
+      objective=quest.label;progress=quest.progress||'';
+      target=quest.target?{visible:true,position:quest.target}:null;
+    }else if(!f.hunt&&!f.race&&!f.pin){
+      objective=this.state.operation.card==='framed'?'Free Roam':'Choose a mission';progress='';target=null;
+    }
     if(this.lastObjective!==objective+progress){
       this.lastObjective=objective+progress;
       document.querySelector('#mission-count').textContent = progress;
@@ -1247,9 +1311,9 @@ class HarbourGame {
   updateSun() {
     const p=this.player.position;
     this.sun.target.position.set(Math.round(p.x*4)/4,p.y,Math.round(p.z*4)/4);
-    this.sun.position.fromArray(THEME_COLORS[this.theme].direction).normalize().multiplyScalar(135).add(this.sun.target.position);
-    this.renderer.shadowMap.needsUpdate=true;
-    this.nextShadow=this.time+(this.graphicsHigh ? 0 : .08);
+    this.sun.position.fromArray(this.sunDirection||THEME_COLORS[this.theme].direction).normalize().multiplyScalar(135).add(this.sun.target.position);
+    this.renderer.shadowMap.needsUpdate=!!this.quality.shadows;
+    this.nextShadow=this.time+1/(this.quality.shadows||2);
   }
 
   showToast(message) {
@@ -1271,7 +1335,7 @@ class HarbourGame {
       this.frameTime+=raw;
       if (this.frameTime>=2) {
         const fps=this.frames/this.frameTime;
-        const next=clamp(this.pixelCap+(fps<47?-.125:fps>58?.125:0),.875,1.375);
+        const next=clamp(this.pixelCap+(fps<47?-.125:fps>58?.125:0),.875,this.quality.cap);
         if(next!==this.pixelCap){this.pixelCap=next;this.onResize();}
         this.frames=0;
         this.frameTime=0;
@@ -1279,16 +1343,26 @@ class HarbourGame {
     }
     this.time += dt;
     this.delta=dt;
+    if(this.bustedUntil){
+      if(this.time<this.bustedUntil){
+        document.getElementById('busted').textContent=this.t('BUSTED BY KAPPA!')+' · '+Math.ceil(this.bustedUntil-this.time);
+        this.input.endFrame();return;
+      }
+      this.recover();
+    }
+    if(this.festivals.celebrating)this.input.reset();
     const look = this.input.consumeLook();
     this.cameraYaw -= look.x;
     this.cameraPitch = clampPitch(this.cameraPitch - look.y);
-    if(!this.buildings.room)this.crowd.update(dt,this.time,this.player.position);
+    this.environment.update(dt);
+    if(!this.buildings.room)this.crowd.update(dt,this.time,this.player.position,this);
     this.updatePlayer(dt);
+    this.quests.update(dt);
+    this.festivals.update(dt);
     this.buildings.update();
     const room=this.buildings.room;
     if(!room){
       this.updateWorld(dt);
-      this.festivals.update(dt);
       this.updateKappas(dt);
       this.contact.updateNearby(this);
       this.effects.update(dt,this);
@@ -1296,7 +1370,7 @@ class HarbourGame {
     this.updateCamera(dt);
     if(!room){
       this.combat.update();
-      this.world.update(this.player.position,this.camera,this.time,this.graphicsHigh);
+      this.world.update(this.festivals.celebrating?this.camera.position:this.player.position,this.camera,this.time,this.graphicsHigh);
       if(this.time>=this.nextShadow) this.updateSun();
       this.checkMissionTriggers();
     }else if(this.time>=this.nextShadow){
