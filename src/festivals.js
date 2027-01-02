@@ -4,15 +4,21 @@ import {flatDecor} from './operation/events/flat.js';
 import {scheduledShow,showFrame,fireworkCues,harbourFireworks,seasonalSnow,nightInHarbour} from './operation/events/schedule.js';
 import {scenery,cakeHeight,island,tree,arch} from './scenery.js';
 import {EggHunt,DragonRace,raceStart} from './activities.js';
+import {district} from './districts.js';
+import {layout} from './layout.js';
+import {mapPoint} from './map-scale.js';
 import {translate} from './operation/locale.js';
 import {GAME_CONFIG} from '../config.js';
 
+const [,centralX,centralZ]=layout.points.travel[0];
+const [[moonX,moonZ]]=layout.props.Buoy;
 const landmarks={birthday:island,lny:arch,dragonBoat:raceStart,christmas:tree,
-  nye:{x:-1117.81,z:-1199.44},midAutumn:{x:-840,z:215},show:{x:-872,z:389}};
+  get nye(){const [x,z]=district.landmarks['M+'];return {x,z};},
+  midAutumn:{x:moonX,z:moonZ},show:{x:centralX,z:centralZ}};
 const views={
-  birthday:[-452,3,0],lny:[-858,390,Math.PI],easter:[-869,395,-1.7],
-  dragonBoat:[-782,110,-Math.PI/2],christmas:[-1189,-1106,0],
-  midAutumn:[-847,231,-.31],nye:[-1115,-997,0],show:[-452,46,2.72]
+  birthday:[island.x,island.z+33],lny:mapPoint([-866,388]),easter:mapPoint([-869,395,-1.7]),
+  dragonBoat:mapPoint([-782,110]),christmas:mapPoint([-1189,-1106]),
+  midAutumn:mapPoint([-847,231]),nye:mapPoint([-1115,-997]),show:mapPoint([-452,46,2.72])
 };
 export class Festivals {
   constructor(game){
@@ -129,11 +135,12 @@ export class Festivals {
     g.effects.snow.visible=seasonalSnow(this.clock,g.state.operation?.snow,g.weather);
   }
   visit(name=this.active){
-    const g=this.game, view=views[name]||views.show;
+    const g=this.game, [x,z,yaw]=views[name]||views.show;
+    const target=landmarks[name];
     if(name==='dragonBoat'&&g.state.character!=='shark'){
       g.state.character='shark';g.dog.visible=false;g.shark.visible=true;
     }
-    g.resetPlayerAtPier([name,...view]);
+    g.resetPlayerAtPier([name,x,z,yaw??Math.atan2(x-target.x,z-target.z)]);
     g.cameraPitch=-.035;g.updateCamera(1);g.saveState();
     this.pin=name;
     g.showToast(this.label);
@@ -208,7 +215,10 @@ export class Festivals {
     const standing=this.floor(p.x,p.z)!==null&&!g.player.userData.mounted&&g.player.userData.vertical<.06;
     if(standing&&!this.onCake&&!this.celebrating&&!document.body.classList.contains('photo-mode'))g.openLetter();
     this.onCake=standing;
-    if(!this.celebrating&&this.active==='birthday'&&t>=this.chimeAt&&Math.hypot(p.x+47.61,p.z+397.82)<95){g.audio.birthday(true);this.chimeAt=t+38;}
+    if(!this.celebrating&&this.active==='birthday'&&t>=this.chimeAt){
+      const [x,z]=district.landmarks['Tsim Sha Tsui Clock Tower'];
+      if(Math.hypot(p.x-x,p.z-z)<95){g.audio.birthday(true);this.chimeAt=t+38;}
+    }
     const ears=g[g.state.character].userData.accessory;
     if(ears?.name==='bunnyEars')ears.rotation.z=.18*Math.sin(t*6.4);
   }

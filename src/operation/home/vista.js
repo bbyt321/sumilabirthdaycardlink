@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {district} from '../../districts.js';
 import {canvasMap} from '../../festival-art.js';
+import {screenShader} from '../../screen-art.js';
 import {seasonalSnow} from '../events/schedule.js';
 import {daylight} from '../climate.js';
 import {skyline, viewpoint} from './skyline.js';
@@ -8,17 +9,11 @@ import {windowZ} from './layout.js';
 
 // An angular panorama covers the window and both ends of the balcony. Its
 // reflection uses the same pixels, distorted along the wave crests.
-const skyFragment=`
+const skyFragment=screenShader+`
   varying vec3 direction;
   uniform sampler2D coast, led, noiseMap;
   uniform vec3 sky, horizon;
   uniform float time, night, overcast, mist, flash, harvest, show;
-  vec3 billboard(vec2 p) {
-    vec4 message=texture2D(led,p);
-    float shimmer=.5+.5*sin(8.*p.x-3.*p.y-time*1.7);
-    vec3 ribbon=mix(vec3(.015,.66,.66),vec3(.93,.085,.32),shimmer);
-    return mix(ribbon*(.3+.7*smoothstep(.31,.5,abs(p.y-.5*shimmer))),message.rgb,message.a);
-  }
   void main(){
     vec3 d=normalize(direction);
     float azimuth=atan(d.x,-d.z);
@@ -54,7 +49,9 @@ const skyFragment=`
       city=mix(city,horizon,mist);
       vec2 signUV=vec2((bearing+.157)/.222+.5,(above-.012)/.0555);
       if(bearing>0.)signUV=vec2((bearing-.196)/.184+.5,(above-.008)/.046);
-      if(all(greaterThan(signUV,vec2(0.))) && all(lessThan(signUV,vec2(1.))))city=billboard(signUV);
+      if(all(greaterThan(signUV,vec2(0.))) && all(lessThan(signUV,vec2(1.)))){
+        city=screenInk(led,vec2(signUV.x,1.-signUV.y),step(0.,bearing),4.,true)*(1.25+.68*night);
+      }
       color=mix(color,city,coastPixel.a);
     }
     if(height<0.){

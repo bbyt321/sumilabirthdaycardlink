@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {ids,operationSave,award,readSave,writeSave} from '../src/operation/progress.js';
 import {daylight,Climate,weatherCode} from '../src/operation/climate.js';
 import {localInstant,calendar,countdownText,hkt} from '../src/calendar.js';
+import {MAP_SCALE} from '../src/map-scale.js';
 
 test('Phone language follows a locale change until an explicit override',()=>{
   const first=operationSave({},'zh-HK');
@@ -38,6 +39,26 @@ test('Old saves retain their inventory and a corrupt snapshot recovers from back
   assert(writeSave(storage,{...old,operation:op}));
   assert.equal(readSave(storage).pack.cash,2500);
   data.set('vhc-save','{');assert.deepEqual(readSave(storage),old);
+});
+
+test('2.0.0 waypoints migrate once through current and backup saves',()=>{
+  const old={schema:2,pack:{cash:2500},operation:{waypoint:[8800,-8400],fragments:['swim'],north:true}};
+  const data=new Map([['vhc-save',JSON.stringify(old)]]);
+  const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+  const op=operationSave(readSave(storage).operation);
+  assert.deepEqual(op.waypoint,[6600,-6300]);
+  assert.equal(op.waypointScale,MAP_SCALE);
+  assert.deepEqual(op.fragments,['swim']);
+  assert.equal(op.north,true);
+  assert(writeSave(storage,{...old,operation:op}));
+  assert.deepEqual(operationSave(readSave(storage).operation),op);
+  data.set('vhc-save','{');
+  assert.deepEqual(operationSave(readSave(storage).operation),op);
+
+  for(const waypoint of [[6600.1,0],[0,-6300.1],[0,2100.1],[-6000.1,0],[0,NaN],Array(2),[0,0,0]]){
+    assert.equal(operationSave({waypoint,waypointScale:MAP_SCALE}).waypoint,null);
+  }
+  assert.equal(operationSave({waypoint:[8800.1,0]}).waypoint,null);
 });
 
 test('Countdown uses device calendar fields at local midnight',()=>{

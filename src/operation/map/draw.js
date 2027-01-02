@@ -1,4 +1,5 @@
 import {venues} from '../../inventory.js';
+import {MAP_SCALE, mapPoint} from '../../map-scale.js';
 import {mapText, playerPoint} from './markers.js';
 import {clamp, distance} from './projection.js';
 
@@ -27,6 +28,10 @@ const shapes = {
   objective: 'M0-7L7 0 0 7-7 0ZM-1 0H1'
 };
 const paths = new Map();
+const kowloon = mapPoint([400, -2800]);
+const hongKongIsland = mapPoint([400, 1660]);
+const victoriaHarbour = mapPoint([-365, 65]);
+const tstPromenade = mapPoint([344, -366]);
 
 function circle(ctx, x, y, r, fill, stroke = ink, width = 1.8) {
   ctx.beginPath();
@@ -131,6 +136,7 @@ function label(ctx, text, x, y, size, color = '#fffdf4') {
 
 function names(ctx, view, district, layout, language, occupied) {
   const t = text => mapText(text, language);
+  const zoom = view.scale * MAP_SCALE;
   function place(text, x, z, size, offset = 0, color) {
     const [u, v] = view.project(x, z);
     ctx.font = `800 ${size}px Barlow, system-ui, sans-serif`;
@@ -145,20 +151,20 @@ function names(ctx, view, district, layout, language, occupied) {
       break;
     }
   }
-  if (view.scale < .11) {
-    place(t('Kowloon'), 400, -2800, 17);
-    place(t('Hong Kong Island'), 400, 1660, 17);
+  if (zoom < .11) {
+    place(t('Kowloon'), ...kowloon, 17);
+    place(t('Hong Kong Island'), ...hongKongIsland, 17);
   }
   for (const [name, x, z] of layout.points.travel) place(t(name), x, z, 15, z < 0 ? -38 : 38);
-  if (view.scale < .62) place(t('Victoria Harbour'), -365, 65, 16, 0, '#b9f3ff');
-  if (view.scale < .12) return;
+  if (zoom < .62) place(t('Victoria Harbour'), ...victoriaHarbour, 16, 0, '#b9f3ff');
+  if (zoom < .12) return;
   const route = district.routes[0];
   place(t('Central Star Ferry Pier'), route[0], route[1], 12, -18);
   place(t('TST Star Ferry Pier'), route.at(-2), route.at(-1), 12, 20);
-  place(t('TST Promenade'), 344, -366, 12, 23);
-  if (view.scale < .27) return;
+  place(t('TST Promenade'), ...tstPromenade, 12, 23);
+  if (zoom < .27) return;
   for (const [name, [x, z]] of Object.entries(district.landmarks)) place(t(name), x, z, 12, 17);
-  if (view.scale > .65) {
+  if (zoom > .65) {
     for (const [name, poly] of district.piers) {
       const number = name.match(/\d+$/)?.[0];
       if (number) place(language === 'zh-Hant' ? `${number}號碼頭` : `Pier ${number}`, poly[0], poly[1], 11, 12);

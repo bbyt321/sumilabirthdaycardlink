@@ -1,9 +1,9 @@
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-export function mapPoint(value) {
+export function worldPoint(value) {
   const point = Array.isArray(value) ? value : [value?.x, value?.z];
-  return point.length === 2 && point.every(Number.isFinite) ? point : null;
+  return point.length === 2 && Number.isFinite(point[0]) && Number.isFinite(point[1]) ? point : null;
 }
 
 export function withinMap([x, z], [left, top, right, bottom]) {

@@ -1,7 +1,7 @@
 import {createElement, Puzzle, X, Check, Navigation, LockKeyhole, Footprints, Waves, Home, Sparkles} from 'lucide';
 import {ids} from './progress.js';
 import {passable,isWater} from '../districts.js';
-import anchors from '../../planning/operation-16-1/anchors.json' with { type: 'json' };
+import anchors from './anchors.js';
 
 // Optional media accepts bundled asset URLs. Leave either slot blank to omit it.
 export const birthday={
@@ -13,7 +13,7 @@ export const birthday={
 const get=id=>document.getElementById(id);
 const icon=(parent,shape)=>{const el=createElement(shape);el.setAttribute('aria-hidden','true');parent.prepend(el);};
 
-function landing(g,id,pin){
+export function missionLanding(g,id,pin){
   if(id==='bank'||id==='signal'){
     const door=g.buildings.doors.get(id==='bank'?anchors.heist.bank:anchors.signal.tower);
     return [door.x+door.nx*2.2,door.z+door.nz*2.2,door.yaw];
@@ -69,7 +69,7 @@ export function bindBirthday(g){
         g.toggleModal('fragment-modal',false);
         if(g.state.wanted){g.showToast('Complete your escape before travelling');return;}
         if(g.festivals.override!=null){g.showToast('Resume live time to earn fragments');return;}
-        g.resetPlayerAtPier([pin.id,...landing(g,pin.id,pin)]);
+        g.resetPlayerAtPier([pin.id,...missionLanding(g,pin.id,pin)]);
         g.quests.focus(pin.id);g.buildings.update();g.hudTime=0;
         g.saveState();
       };

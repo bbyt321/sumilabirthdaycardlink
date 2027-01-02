@@ -3,6 +3,13 @@ const assert=require('node:assert/strict');
 const {writeFileSync,mkdirSync}=require('node:fs');
 
 async function run(){
+  const {mapPoint}=await import('../src/map-scale.js');
+  const {GAME_CONFIG}=await import('../config.js');
+  const gifts=GAME_CONFIG.gifts.map(({at})=>mapPoint(at));
+  const mapView=([x,y,z])=>{
+    const [u,v]=mapPoint([x,z]);
+    return [u,y,v];
+  };
   const vite=await import('vite');
   const server=await vite.createServer({server:{host:'127.0.0.1',port:5284,watch:null,hmr:false}});
   await server.listen();
@@ -27,19 +34,18 @@ async function run(){
     assert(!await page.isVisible('#hud'));
     await page.tap('#game-canvas');
     assert(await page.isVisible('#hud'));
-    const {GAME_CONFIG}=await import('../config.js');
     const locations=await page.evaluate(async gifts=>{
       const g=window.harbour;g.paused=true;
       const {passable,isWater}=await import('/harbour.js');
       const {eggs}=await import('/activities.js');
       const test=({x,z})=>[passable(x,z),isWater(x,z)];
-      return {gifts:gifts.map(({at:[x,z]})=>test({x,z})),eggs:eggs.map(test),
-        lane:Array.from({length:81},(_,i)=>i*10-765).filter(x=>![99,110,121].every(z=>isWater(x,z))),
+      return {gifts:gifts.map(([x,z])=>test({x,z})),giftMarkers:g.gifts.map(({position:{x,z}})=>[x,z]),eggs:eggs.map(test),
         patrols:g.kappas.map(k=>[k.userData.role,...test(k.position)]),people:g.crowd.people.length};
-    },GAME_CONFIG.gifts);
+    },gifts);
+    assert.deepEqual(locations.giftMarkers,gifts);
     console.log('Map checks',locations);
     const views=[
-      ['birthday',[-454,10,17],[-452,2,-30]],
+      ['birthday',[-454,10,32],[-452,2,-30]],
       ['lny',[-857,3,386],[-858,6,410]],
       ['easter',[-865,2,390],[-853,1.7,397]],
       ['dragonBoat',[-744,4,88],[-756,1,99]],
@@ -67,7 +73,7 @@ async function run(){
         return {calls:g.renderer.info.render.calls,triangles:g.renderer.info.render.triangles,
           pixels:new Set(new Uint32Array(ctx.getImageData(0,0,48,32).data.buffer)).size,
           image:g.canvas.toDataURL().split(',')[1]};
-      },{name,eye,focus});
+      },{name,eye:mapView(eye),focus:mapView(focus)});
       const {image,...metrics}=result;console.log(name,metrics);
       writeFileSync(`${folder}/${name}.png`,Buffer.from(image,'base64'));
       assert.deepEqual(errors,[]);assert(metrics.calls<100&&metrics.pixels>40,name);
@@ -75,6 +81,8 @@ async function run(){
     const checks=await page.evaluate(async()=>{
       const g=window.harbour,f=g.festivals,p=g.player.position,c=g.combat,k=g.kappas[0],checks={};
       const {eggs,raceStart}=await import('/activities.js');
+      const {isWater,passable}=await import('/harbour.js');
+      const {island}=await import('/scenery.js');
       g.resetPlayerAtPier();g.state.wanted=0;g.cameraYaw=0;
       k.position.set(p.x,p.y,p.z-2);
       for(let i=0;i<3;i++){
@@ -85,14 +93,26 @@ async function run(){
       k.position.copy(p);g.updateKappas(.03);checks.damage=c.health<100;
       f.previewFestival('birthday');const hp=c.health;g.time+=3;g.updateKappas(.03);c.fire();
       checks.birthdayChase=!f.celebrating&&g.state.wanted>0;
+      f.visit();
+      checks.birthdayView=passable(p.x,p.z)&&isWater(p.x,p.z)&&f.floor(p.x,p.z)===null
+        &&Math.hypot(p.x-island.x,p.z-island.z)>30&&f.floor(island.x,island.z)===3
+        &&g.cake.position.x===island.x&&g.cake.position.z===island.z;
+      f.previewFestival('lny');f.visit();
+      checks.lnyView=passable(p.x,p.z)&&!isWater(p.x,p.z);
       f.previewFestival('easter');checks.ears=[g.dog,g.shark].every(m=>m.userData.accessory.name==='bunnyEars');
       for(const egg of eggs){p.set(egg.x,0,egg.z);g.player.userData.actionCooldown=0;g.state.character=egg.index%2?'dog':'shark';g.performAction();}
       checks.hunt=g.state.eggMask===255&&g.state.treats===24&&g.loadState().eggMask===0;
       f.previewFestival('christmas');checks.snow=g.effects.snow.visible&&g.shark.userData.accessory.name==='santaHat';
       f.previewFestival('dragonBoat');f.visit();p.set(raceStart.x,0,raceStart.z);f.update(.02);
       checks.start=f.race.gate===1&&f.race.boostUntil>g.time;
+      const finishX=f.race.gates.at(-1).x;
+      const lanes=[raceStart.z,...f.race.teams.map(({hull})=>hull.position.z)];
+      checks.lane=true;
+      for(let x=raceStart.x;x<=finishX;x+=.75){
+        if(!lanes.every(z=>isWater(x,z,2))){checks.lane=false;break;}
+      }
       for(const gate of f.race.gates.slice(1)){p.x=gate.x;g.time+=3;f.update(.02);}
-      checks.finish=f.race.gate===0;
+      checks.finish=f.race.gate===0&&f.race.boostUntil===0;
       f.previewFestival('auto');checks.cleanup=!g.effects.snow.visible&&!f.race&&!f.hunt;
       for(const who of ['dog','shark'])f.equip(who,'winterScarf');
       checks.saved=g.loadState().equipped.shark==='winterScarf'&&g.loadState().equipped.dog==='winterScarf';
@@ -101,7 +121,6 @@ async function run(){
     console.log(checks);assert(Object.values(checks).every(Boolean));assert.deepEqual(errors,[]);
     assert(locations.gifts.every(([pass,wet],i)=>pass&&wet===(i===2)));
     assert(locations.eggs.every(([pass,wet],i)=>pass&&wet===(i>=6)));
-    assert.equal(locations.lane.length,0);
   }finally{await browser.close();await server.close();}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

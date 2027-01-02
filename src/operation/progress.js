@@ -1,3 +1,5 @@
+import {MAP_SCALE,mapPoint} from '../map-scale.js';
+
 export const ids=['bank','swim','drive','signal','van','escape'];
 export const presets={
   low:{cap:1,crowd:12,shadows:0,particles:.25,wet:.18},
@@ -9,18 +11,27 @@ export function phoneLanguage(locale='en'){
   return /^(zh|yue)(-|_|$)/i.test(locale)?'zh-Hant':'en';
 }
 
+// Saves load before the district is indexed. These limits match the offline chart.
+const [left,top,right,bottom]=[-8000,-8400,8800,2800].map(value=>value*MAP_SCALE);
+
+function waypointFromSave({waypoint,waypointScale}){
+  if(!Array.isArray(waypoint)||waypoint.length!==2||!Number.isFinite(waypoint[0])||!Number.isFinite(waypoint[1]))return null;
+  // Version 2.0.0 stored chart coordinates at full scale, without a scale field.
+  const point=waypointScale===MAP_SCALE?waypoint:mapPoint(waypoint);
+  const [x,z]=point;
+  return x>=left&&x<=right&&z>=top&&z<=bottom?point:null;
+}
+
 export function operationSave(data,language='en') {
   const s=data??{};
   const fragments=ids.filter(id=>Array.isArray(s.fragments)&&s.fragments.includes(id));
-  const point=s.waypoint;
   const languageMode=['en','zh-Hant','phone'].includes(s.languageMode)?s.languageMode:
     ['en','zh-Hant'].includes(s.language)?s.language:'phone';
   return {fragments,card:fragments.length!==6?'collecting':s.card==='framed'?'framed':'pending',
     languageMode,language:languageMode==='phone'?phoneLanguage(language):languageMode,
     quality:Object.hasOwn(presets,s.quality)?s.quality:'medium',audio:s.audio!==false,
     home:!!s.home,north:!!s.north,speaker:!!s.speaker,snow:s.snow!==false,
-    waypoint:Array.isArray(point)&&point.length===2&&point.every(Number.isFinite)&&
-      point[0]>=-8000&&point[0]<=8800&&point[1]>=-8400&&point[1]<=2800?point:null,
+    waypoint:waypointFromSave(s),waypointScale:MAP_SCALE,
     environment:['day','sunset','night','rain','clear'].includes(s.environment)?s.environment:'live'};
 }
 

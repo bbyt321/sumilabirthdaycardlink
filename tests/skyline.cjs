@@ -3,6 +3,8 @@ const assert=require('node:assert/strict');
 const {writeFileSync}=require('node:fs');
 
 async function run(){
+  const {MAP_SCALE}=await import('../src/map-scale.js');
+  const scaled=([x,y,z])=>[x*MAP_SCALE,y,z*MAP_SCALE];
   const vite=await import('vite');
   const server=await vite.createServer({server:{host:'127.0.0.1',port:5293,watch:null,hmr:false}});
   await server.listen();
@@ -58,7 +60,7 @@ async function run(){
         for(let i=0;i<a.length;i+=4)if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>36)changed++;
         media.forEach(m=>m.visible=true);
         return {image,changed,calls,triangles,walls:media.reduce((n,m)=>n+m.geometry.index.count/6,0)};
-      },{theme,eye,focus,fov});
+      },{theme,eye:scaled(eye),focus:scaled(focus),fov});
       const {image,...metrics}=result;
       console.log(name,metrics);
       writeFileSync(`blender_renders/${name}.png`,Buffer.from(image,'base64'));

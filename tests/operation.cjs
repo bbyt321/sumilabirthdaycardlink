@@ -3,10 +3,13 @@
 const {chromium}=require('playwright');
 const {mkdirSync}=require('node:fs');
 const assert=require('node:assert/strict');
-const anchors=require('../planning/operation-16-1/anchors.json');
 const out='blender_renders/operation';
 
 async function run(){
+  const {default:anchors}=await import('../src/operation/anchors.js');
+  const {deliveryCourse,swimBuoys}=await import('../src/operation/missions.js');
+  const {layout}=await import('../src/layout.js');
+  const {MAP_SCALE}=await import('../src/map-scale.js');
   mkdirSync(out,{recursive:true});
   const vite=await import('vite');
   const server=await vite.createServer({server:{host:'127.0.0.1',port:5292,watch:null,hmr:false}});
@@ -70,6 +73,9 @@ async function run(){
   try{
     await require('./weather-fixture.cjs')(page);
     await page.clock.setFixedTime(new Date('2027-01-15T16:00:00+08:00'));
+    await page.addInitScript(()=>{
+      if(!localStorage.getItem('vhc-save'))localStorage.setItem('vhc-save',JSON.stringify({schema:2,operation:{waypoint:[0,-55]}}));
+    });
     let release;
     const gate=new Promise(resolve=>{release=resolve;});
     await page.route('**/hk-map.json',async route=>{await gate;await route.continue();});
@@ -105,6 +111,14 @@ async function run(){
     await tap('#end-preview');
     assert.deepEqual(await read(()=>[harbour.festivals.override,harbour.weather,harbour.state.pack.cash,harbour.combat.health]),[null,'clear',0,100]);
     await tap('[data-panel=harbour]');await close('pause-menu');
+    const legacyWaypoint=[0,-41.25];
+    assert.deepEqual((await save()).operation.waypoint,legacyWaypoint);
+    assert.equal((await save()).operation.waypointScale,MAP_SCALE);
+    await page.waitForFunction(([x,z])=>{
+      const p=harbour.player.position;
+      return document.querySelector('#radar-distance span').textContent===`${Math.round(Math.hypot(x-p.x,z-p.z))} m`;
+    },legacyWaypoint);
+    await tap('#minimap');await tap('#map-clear');await close('travel-menu');
     console.log('Title and pause language, quality, rain, hidden preview and restoration passed');
     await tap('#fragments-button');await shot('missions');await close('fragment-modal');
     await travel('bank');await action();
@@ -116,13 +130,13 @@ async function run(){
     assert(await read(()=>!!harbour.player.userData.mounted));
     await tap('#switch-button');await page.waitForFunction(()=>harbour.state.character==='shark'&&!harbour.player.userData.morphModel);
     assert(await read(()=>!!harbour.player.userData.mounted));await shot('drive');
-    for(const pt of anchors.drive.path.slice(1))await move(pt);
+    for(const pt of deliveryCourse.path.slice(1))await move(pt);
     await collected('drive');
     await travel('swim');await action();await tap('#switch-button');
     await page.waitForFunction(()=>harbour.state.character==='dog');
     assert.equal(await read(()=>harbour.quests.visited.size),1);
     await tap('#switch-button');await page.waitForFunction(()=>harbour.state.character==='shark');
-    for(const pt of anchors.swim.buoys.slice(1))await move(pt);
+    for(const pt of swimBuoys.slice(1))await move(pt);
     await move(anchors.swim.capsule);await action();await collected('swim');
     await travel('signal');await action();await move([0,-5.35]);await action();
     assert(await read(()=>harbour.buildings.room.isRoof));
@@ -134,11 +148,12 @@ async function run(){
       g.player.position.z-=Math.sin(v.rotation.y)*2;g.quests.update(.02);g.buildings.update();
     });
     assert(await read(()=>harbour.quests.stopped>0));await shot('cake-van');await action();await collected('van');
-    await move([-54,-361]);await read(()=>harbour.catchPlayer());
+    const [,tstX,tstZ]=layout.points.travel.find(([name])=>name==='Tsim Sha Tsui');
+    await move([tstX+1.5,tstZ-1.4]);await read(()=>harbour.catchPlayer());
     await page.waitForSelector('#busted:visible');
     assert(await read(()=>harbour.bustedUntil-harbour.time>2.5));
     await page.waitForSelector('#busted',{state:'hidden',timeout:60000});
-    assert(await read(()=>Math.hypot(harbour.player.position.x+56,harbour.player.position.z+359.1)<1));
+    assert(await page.evaluate(([x,z])=>Math.hypot(harbour.player.position.x-x,harbour.player.position.z-z)<1,[tstX,tstZ]));
     assert.equal((await save()).operation.fragments.length,5);
     await travel('escape');await action();
     assert.equal(await read(()=>harbour.state.wanted),3);
@@ -190,8 +205,13 @@ async function run(){
     await touch('touchStart',30);await touch('touchMove',85);await touch('touchEnd');
     await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+42,y+25,{steps:6});await page.mouse.up();
     assert.equal((await save()).operation.waypoint,null);
-    await page.touchscreen.tap(x,y);assert(Array.isArray((await save()).operation.waypoint));
-    await tap('#map-center');await shot('waypoint');await tap('#map-clear');
+    await page.touchscreen.tap(x,y);
+    const {waypoint,waypointScale}=(await save()).operation;
+    assert(Array.isArray(waypoint));assert.equal(waypointScale,MAP_SCALE);
+    await tap('#map-center');await shot('waypoint');await close('travel-menu');
+    await page.reload({waitUntil:'domcontentloaded'});await ready();await tap('#leave-button');
+    assert.deepEqual(await read(()=>harbour.state.operation.waypoint),waypoint);
+    await tap('#minimap');await tap('#map-clear');
     assert.equal((await save()).operation.waypoint,null);await close('travel-menu');
     assert.deepEqual(errors,[]);
     console.log('All home stations, indoor swap, home respawn, chart and return to street passed');

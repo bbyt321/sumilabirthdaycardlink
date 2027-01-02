@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {district,groundAt,passable} from './districts.js';
-import layout from '../assets/models/layout.json';
+import {layout} from './layout.js';
+import {mapPoint} from './map-scale.js';
 import {Ornament,place,cream,gold,red,mint} from './festival-art.js';
 import {weapons,owns} from './inventory.js';
 import {harbourFireworks} from './operation/events/schedule.js';
@@ -116,7 +117,7 @@ export class Crowd {
     this.counts=new Uint8Array(styles.length);
     this.umbrellas=umbrellas(scene);
     this.candidates=[];
-    const positions=[[-869,384],[-865,385],[-878,388],[-882,392],[-857,392],[-878,381],[-867,399]];
+    const positions=[[-869,384],[-865,385],[-878,388],[-882,392],[-857,392],[-878,381],[-867,399]].map(mapPoint);
     for(const [,pier] of district.piers){
       for(let j=2;j<pier.length;j+=2){
         const x=pier[j-2],z=pier[j-1],dx=pier[j]-x,dz=pier[j+1]-z;

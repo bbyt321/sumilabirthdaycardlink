@@ -1,10 +1,15 @@
 import {canvasMap} from '../../festival-art.js';
+import {layout} from '../../layout.js';
+import {MAP_SCALE,mapPosition} from '../../map-scale.js';
+
+const fallbackDoor=mapPosition(567,-549);
+const [,centralX,centralZ]=layout.points.travel[0];
 
 // Local -Z looks from the Kowloon lobby towards Central Pier. Share this
 // transform with the fireworks so their launch sites line up with the skyline.
 export function viewpoint(door) {
-  const x=door.x ?? 567, z=door.z ?? -549;
-  const yaw=Math.atan2(x+872,z-389);
+  const x=door.x ?? fallbackDoor.x, z=door.z ?? fallbackDoor.z;
+  const yaw=Math.atan2(x-centralX,z-centralZ);
   const c=Math.cos(yaw), s=Math.sin(yaw);
   return {x,z,yaw,c,s};
 }
@@ -18,8 +23,9 @@ export function skyline(blocks,view) {
     const [h,poly]=blocks[id];
     if(h<48)continue;
     const dx=poly[0]-view.x, dz=poly[1]-view.z;
-    const dist=Math.hypot(dx,dz);
-    if(dist<840 || dist>3650)continue;
+    const dist=Math.hypot(dx,dz), sourceDistance=dist/MAP_SCALE;
+    // Keep the same band of districts in the panorama as the map shrinks.
+    if(sourceDistance<840 || sourceDistance>3650)continue;
     let lo=Infinity,hi=-Infinity;
     for(let i=0;i<poly.length;i+=2){
       const a=poly[i]-view.x, b=poly[i+1]-view.z;
@@ -29,9 +35,9 @@ export function skyline(blocks,view) {
     if(hi< -1.8 || lo>1.8 || hi-lo> .22)continue;
     const w=Math.max(3,(hi-lo)*scale);
     const size=Math.round(scale*h/dist);
-    towers.push({id,x:Math.round(width/2+lo*scale),w:Math.round(w),size,dist});
+    towers.push({id,x:Math.round(width/2+lo*scale),w:Math.round(w),size,sourceDistance});
   }
-  towers.sort((a,b)=>b.dist-a.dist);
+  towers.sort((a,b)=>b.sourceDistance-a.sourceDistance);
   return canvasMap(width,height,(ctx,w,h)=>{
     let seed=161;
     function random() {
@@ -49,13 +55,13 @@ export function skyline(blocks,view) {
     }
     const facades=['#3f6175','#7a96a7','#47788f','#758994','#618ba5','#48718b'];
     const neon=['#68efeb','#ff80a6','#ffd689','#95cbff','#e3abff'];
-    for(const {x,w:span,size,id,dist} of towers){
-      const base=h-9-Math.min(33,(dist-840)*.013);
+    for(const {x,w:span,size,id,sourceDistance} of towers){
+      const base=h-9-Math.min(33,(sourceDistance-840)*.013);
       const top=base-size,edge=Math.floor(span*.23);
       ctx.fillStyle=facades[id%facades.length];ctx.fillRect(x,top,span,size+5);
       ctx.fillStyle='#152d4899';ctx.fillRect(x,top,edge,size+5);
       ctx.fillStyle='#c3d6d7';ctx.fillRect(x+span-1,top,1,size+4);
-      const step=dist>2200?2.5:3.6;
+      const step=sourceDistance>2200?2.5:3.6;
       for(let row=top+3;row<base;row+=step){
         ctx.fillStyle='#13334a66';ctx.fillRect(x,row,span,step*.64);
         for(let i=x+1;i<x+span-2;i+=3.75){

@@ -1,6 +1,6 @@
 # Operation 16/1 · Sumila's Victoria Harbour
 
-Version 2.0.0 builds on the Three.js and Capacitor game at `d71aca5`. The signed Android package is `com.birthday.harbourchaos`. The 1.7.0 APK, original Blender scenes and source GLBs remain available. The [build and installation guide](README.md) covers the upgrade and local checks.
+Version 2.0.1 builds on the Three.js and Capacitor game at `d71aca5`. The signed Android package is `com.birthday.harbourchaos`. The 1.7.0 and 2.0.0 APKs, original Blender scenes and source GLBs remain available. The [build and installation guide](README.md) covers the upgrade and local checks.
 
 ## Playing the birthday missions
 
@@ -17,7 +17,7 @@ Open **Fragments** to travel to any unfinished mission or approach its numbered 
 | 5 | Kowloon streets | Block or bump the cake van. Step out and take the box within 14 seconds. |
 | 6 | Star Ferry Pier | Sound the alarm and survive 45 seconds of active pursuit. The stars clear on success. |
 
-The [anchor data](planning/operation-16-1/anchors.json) uses game metres on the HK80 grid. The [map check](planning/operation-16-1/verify-map.mjs) resolves the three entrances and samples collision clearance along the 673.1 m swim, 469.4 m delivery and 373.4 m van routes. It cannot measure how easy the course is to drive on a handset.
+The [source anchors](planning/operation-16-1/anchors.json) use metres on the HK80 grid. [Runtime anchors](src/operation/anchors.js) apply the 3:4 horizontal scale. The middle buoy and delivery turns allow room for Cake Island and full-size vehicles. The [map check](planning/operation-16-1/verify-map.mjs) resolves the three entrances and samples collision clearance along the 505.9 m swim, 355.5 m delivery and 280.0 m van routes. It cannot measure how easy the course is to drive on a handset.
 
 ## Implementation checklist
 
@@ -30,6 +30,8 @@ The [anchor data](planning/operation-16-1/anchors.json) uses game metres on the 
 - [x] **Seasonal events.** [calendar.js](src/calendar.js), [events](src/operation/events), [festivals.js](src/festivals.js) and [illumination.js](src/illumination.js) coordinate both shores and the flat. Tap the pause version five times to preview weather, dates and fireworks. **Return to live** restores the previous progress and preferences.
 
 ## Calendar
+
+The [LED artwork](src/screen-art.js) draws vector outlines, icons and fixed-width digits into one shared texture. [The playlist](src/illumination.js) changes every 15 seconds on ordinary days. Events synchronize the two channels. Standard walls, the panorama and portrait towers each have a separate layout. The distant view uses shorter labels. Run `node tests/screens.cjs` to capture both languages, the timer and the change of program on a phone-sized viewport.
 
 Birthday countdown runs January 2–15, with decorations January 16–18 and fireworks on January 16 at night. Christmas runs December 15–26. New Year countdown runs December 27–31. The evening celebration runs from 18:00 on December 31 to 02:00 on January 1. The final ten seconds lead into the midnight show.
 

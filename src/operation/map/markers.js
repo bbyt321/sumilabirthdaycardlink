@@ -1,6 +1,7 @@
-import anchors from '../../../planning/operation-16-1/anchors.json' with {type: 'json'};
+import anchors from '../anchors.js';
 import {translate} from '../locale.js';
-import {distance, mapPoint} from './projection.js';
+import {swimBuoys} from '../missions.js';
+import {distance, worldPoint} from './projection.js';
 
 export const filters = ['all', 'missions', 'vehicles', 'police', 'home', 'holiday'];
 export const filterNames = ['All', 'Missions', 'Vehicles', 'Police', 'Home & Screens', 'Holiday Spots'];
@@ -58,7 +59,7 @@ export function displayLocations(scene) {
 export function playerPoint(game) {
   const door = game.buildings.room?.door;
   if (door) return [door.x + 1.55 * (door.nx ?? 0), door.z + 1.55 * (door.nz ?? 0)];
-  return mapPoint(game.player.position);
+  return worldPoint(game.player.position);
 }
 
 export function liveMarkers(game, filter, screens, eggs) {
@@ -66,7 +67,7 @@ export function liveMarkers(game, filter, screens, eggs) {
   const all = filter === 'all';
   const markers = [];
   function add(kind, value, data) {
-    const point = mapPoint(value);
+    const point = worldPoint(value);
     if (point) markers.push({kind, point, ...data});
   }
   if (all || filter === 'missions') {
@@ -76,7 +77,7 @@ export function liveMarkers(game, filter, screens, eggs) {
       const done = pin.done || state.operation.fragments.includes(pin.id);
       add(done ? 'done' : 'mission', pin.id === 'van' ? quests.van?.position ?? pin : pin, {pin});
     }
-    for (const [index, point] of anchors.swim.buoys.entries()) {
+    for (const [index, point] of swimBuoys.entries()) {
       add('buoy', point, {visited: quests?.visited?.has(index)});
     }
     for (const gift of game.markers ?? []) if (gift.visible) add('gift', gift.position);
@@ -105,7 +106,7 @@ export function liveMarkers(game, filter, screens, eggs) {
   if (all) {
     const player = playerPoint(game);
     for (const person of game.crowd?.visible ?? []) {
-      if (person.hp > 0 && distance(player, mapPoint(person.position)) < 60) add('person', person.position);
+      if (person.hp > 0 && distance(player, worldPoint(person.position)) < 60) add('person', person.position);
     }
   }
   const date = festivals.clock;

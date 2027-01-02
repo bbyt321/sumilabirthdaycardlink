@@ -1,24 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import * as THREE from 'three';
 import layout from '../assets/models/layout.json' with { type: 'json' };
+import { MAP_SCALE, mapPoint, mapPosition, mapStop } from '../src/map-scale.js';
+import { indexMap, isWater, passable } from '../src/districts.js';
+import { Pursuit } from '../src/operation/pursuit.js';
+import { Crowd, Combat } from '../src/crowd.js';
+import { clearSight, distance, trace } from '../src/operation/traffic/navigation.js';
 
 // Exercise the actual harbour polygons, including the prop colliders. Only
 // replace the asset loading and chart image decoding normally done in the app.
-const layoutUrl = new URL('../assets/models/layout.json', import.meta.url).href;
-const hooks = registerHooks({
-  load(url, context, next) {
-    if (url !== layoutUrl) return next(url, context);
-    return { format: 'module', source: `export default ${JSON.stringify(layout)}`, shortCircuit: true };
-  }
-});
-const { indexMap, isWater, passable } = await import('../src/districts.js');
-const { Pursuit } = await import('../src/operation/pursuit.js');
-const { Crowd, Combat } = await import('../src/crowd.js');
-const { clearSight, distance, trace } = await import('../src/operation/traffic/navigation.js');
-hooks.deregister();
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async () => new Response(readFileSync(new URL('../public/hk-map.json', import.meta.url)));
 globalThis.Image = class { async decode() {} };
@@ -35,14 +27,15 @@ function officer([role, x, z]) {
   return k;
 }
 
-function game(patrols = layout.points.patrols, [x, z] = layout.points.spawn) {
+function game(patrols = layout.points.patrols, spawn = layout.points.spawn) {
+  const [x,z] = mapPoint(spawn);
   const g = {
     scene: new THREE.Scene(), player: new THREE.Group(), velocity: new THREE.Vector3(),
     camera: new THREE.PerspectiveCamera(), cameraYaw: 0, shark: { visible: false },
     state: { wanted: 0, operation: { fragments: ['bank', 'drive'] }, pack: { equipped: 0, owned: [] } },
     weather: 'clear', quality: { crowd: 12 }, time: 0, delta: .05, bustedUntil: 0,
     festivals: { celebrating: false, floor: () => null }, buildings: { room: null }, quests: { active: null },
-    kappas: patrols.map(officer), vehicles: [], pings: [], hits: 0, catches: 0,
+    kappas: patrols.map(mapStop).map(officer), vehicles: [], pings: [], hits: 0, catches: 0,
     makeVehicle(type, position) {
       const vehicle = new THREE.Group();
       vehicle.position.copy(position);
@@ -97,7 +90,7 @@ test('a foot patrol jumps into the harbour, swims, attacks visibly and climbs ba
   assert.ok(k.visible && k.userData.arms.visible && g.hits > 0);
   assert.ok(g.pings.includes('splash') && g.pings.includes('siren'));
   assert.equal(g.pursuit.fleet.length, 0);
-  g.player.position.set(-869, 0, 390);
+  g.player.position.copy({...mapPosition(-869,390),y:0});
   g.raiseWanted(1);
   for (let i = 0; i < 120; i++) tick(g);
   assert.equal(k.userData.mode, 'foot');
@@ -169,7 +162,7 @@ test('a witnessed crossing can deploy a boat after a two-star chase began inland
   assert.ok(!g.pursuit.fleet.some(v => v.mode === 'boat'));
   const witness = g.kappas.at(-1);
   witness.rotation.y = 0;
-  g.player.position.set(-869, 0, 368);
+  g.player.position.copy({...mapPosition(-869,368),y:0});
   tick(g);
   assert.equal(g.pursuit.unseen, 0);
   tick(g);
@@ -196,13 +189,13 @@ test('reacquisition at 19 seconds resets escape, or 20 seconds unseen clears the
   const g = game([['land', -869, 389]], [-869, 388]);
   g.raiseWanted(1);
   tick(g);
-  g.player.position.set(181, 0, -510);
+  g.player.position.copy({...mapPosition(181,-510),y:0});
   tick(g, 19);
   assert.equal(g.pursuit.unseen, 19);
-  g.player.position.set(-869, 0, 388);
+  g.player.position.copy({...mapPosition(-869,388),y:0});
   tick(g);
   assert.equal(g.pursuit.unseen, 0);
-  g.player.position.set(181, 0, -510);
+  g.player.position.copy({...mapPosition(181,-510),y:0});
   tick(g, 20);
   assert.equal(g.state.wanted, 0);
 });
@@ -210,7 +203,7 @@ test('reacquisition at 19 seconds resets escape, or 20 seconds unseen clears the
 test('open water breaks detection early while repeated escape alarms protect all 45 seconds', () => {
   const g = game([]);
   g.raiseWanted(1);
-  g.player.position.set(-699, 0, 199);
+  g.player.position.copy({...mapPosition(-699,199),y:0});
   tick(g, 3);
   assert.equal(g.state.wanted, 0);
   g.quests.active = 'escape';
@@ -227,10 +220,10 @@ test('cucumbers and shock stun interrupt attacks and restore the dish', () => {
   const g = game([['land', -869, 389]], [-869, 388]);
   const k = g.kappas[0], data = k.userData;
   data.distracted = 1;
-  data.distractTarget = { x: -869, z: 393 };
+  data.distractTarget = mapPosition(-869,393);
   g.raiseWanted(1);
   for (let i = 0; i < 20; i++) tick(g);
-  assert.ok(k.position.z > 389 && !data.distractTarget);
+  assert.ok(k.position.z > 389*MAP_SCALE && !data.distractTarget);
   data.dizzy = .5;
   data.dishWater.visible = false;
   tick(g, .5);
@@ -263,7 +256,7 @@ test('density, umbrellas, bark, heist panic and spectators work on both shores',
   g.time += 8;
   g.weather = 'clear';
   g.festivals.fireworks = { kind: 'birthday' };
-  for (const [x,z] of [[-872,389],[-56,-359.1]]) {
+  for (const [x,z] of [[-872,389],[-56,-359.1]].map(mapPoint)) {
     p.set(x,0,z);
     for (let i = 0; i < 170; i++) frame();
     assert.equal(crowd.umbrellas.count, 0);

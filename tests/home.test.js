@@ -5,7 +5,10 @@ import {registerHooks} from 'node:module';
 import * as THREE from 'three';
 import {FollowCamera,views} from '../src/camera.js';
 import {operationSave,ids} from '../src/operation/progress.js';
+import {layout} from '../src/layout.js';
+import {mapPosition,scaleDistrict} from '../src/map-scale.js';
 import {stations,exit,windowZ,words} from '../src/operation/home/layout.js';
+import {viewpoint} from '../src/operation/home/skyline.js';
 import {harbourSparks} from '../src/operation/events/fireworks.js';
 import {fireworkCues,showFrame} from '../src/operation/events/schedule.js';
 import {calendar,hkt,FESTIVALS} from '../src/calendar.js';
@@ -19,7 +22,7 @@ const {HomeFlat}=await import('../src/operation/home.js');
 const {photoMode}=await import('../src/panel.js');
 const {district}=await import('../src/districts.js');
 hooks.deregister();
-district.blocks=JSON.parse(readFileSync(new URL('../public/hk-map.json',import.meta.url))).blocks;
+Object.assign(district,scaleDistrict(JSON.parse(readFileSync(new URL('../public/hk-map.json',import.meta.url)))));
 
 const gradient=()=>({addColorStop(){}});
 const ctx={canvas:{width:220,height:220},createLinearGradient:gradient,createRadialGradient:gradient,
@@ -63,7 +66,7 @@ function fixture(t){
     openFragments(){history.push('fragments');},openCard(){history.push('card');},
     toggleModal(id,open){this.paused=open;},switchCharacter(){this.state.character='shark';}};
   g.player.add(g.dog,g.shark);g.player.position.set(0,.003,3.8);
-  const room=new HomeFlat(g,{id:12150,x:567,z:-549});
+  const room=new HomeFlat(g,{id:12150,...mapPosition(567,-549)});
   g.buildings={room};room.scene.add(g.player);room.update({},0);
   t.after(()=>{
     if(room.interior.parent)room.dispose();
@@ -122,6 +125,17 @@ test('the entrance stays behind the camera after swapping at spawn in every view
       assert(g.camera.position.distanceTo(g.player.position)>1.5);
     }
   }
+});
+
+test('the balcony faces the scaled Central stop from the outdoor door',()=>{
+  const door=mapPosition(567,-549);
+  const view=viewpoint(door);
+  assert.deepEqual({x:view.x,z:view.z},door);
+  assert.deepEqual(viewpoint({}),view);
+  const [,x,z]=layout.points.travel[0];
+  const central=new THREE.Vector3(x-view.x,0,z-view.z).normalize();
+  const forward=new THREE.Vector3(0,0,-1).applyAxisAngle(new THREE.Vector3(0,1,0),view.yaw);
+  assert(forward.distanceTo(central)<1e-9);
 });
 
 test('stations update the HUD, save flags, audio, scope and roommate without consuming fragments',t=>{

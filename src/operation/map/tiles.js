@@ -1,3 +1,4 @@
+import {MAP_SCALE} from '../../map-scale.js';
 import {spatialIndex} from './geometry.js';
 import {visibleBounds} from './projection.js';
 
@@ -15,7 +16,7 @@ function coastline(land) {
 
 function shores(ctx, coast, scale) {
   ctx.lineJoin = 'round';
-  for (const [width, color] of [[94, '#65d8cd33'], [40, '#70e8d24d'], [3 / scale, '#def9e3bb']]) {
+  for (const [width, color] of [[94 * MAP_SCALE, '#65d8cd33'], [40 * MAP_SCALE, '#70e8d24d'], [3 / scale, '#def9e3bb']]) {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.stroke(coast);
@@ -23,8 +24,6 @@ function shores(ctx, coast, scale) {
 }
 
 function detail(ctx, coast, piers, roads, blocks, parks, scale) {
-  ctx.fillStyle = '#19677e';
-  ctx.fillRect(-9600, -9600, 19200, 14400);
   shores(ctx, coast, scale);
   ctx.fillStyle = '#bdcec2';
   ctx.fill(coast, 'evenodd');
@@ -47,7 +46,7 @@ function detail(ctx, coast, piers, roads, blocks, parks, scale) {
   }
   ctx.lineCap = 'round';
   for (const [width, line] of byWidth) {
-    ctx.lineWidth = Math.max(1.8 / scale, Math.abs(width) + (width > 0 ? 3 : .7));
+    ctx.lineWidth = Math.max(1.8 / scale, Math.abs(width) + (width > 0 ? 3 : .7) * MAP_SCALE);
     ctx.strokeStyle = width > 0 ? '#849ea0' : '#edf0d3';
     ctx.stroke(line);
   }
@@ -61,7 +60,7 @@ function detail(ctx, coast, piers, roads, blocks, parks, scale) {
     ctx.lineWidth = .7;
     ctx.setLineDash([4, 4]);
     for (const [width, line] of byWidth) {
-      if (width > 0 && width < 7) continue;
+      if (width > 0 && width < 7 * MAP_SCALE) continue;
       ctx.strokeStyle = width < 0 ? '#809a86' : '#baa67d';
       ctx.stroke(line);
     }
@@ -96,7 +95,7 @@ export function createTiles(district, streets) {
     ctx.rect(left, top, right - left, bottom - top);
     ctx.clip();
     const visible = new Set();
-    if (scale < .26) {
+    if (scale * MAP_SCALE < .26) {
       ctx.drawImage(district.chart, left, top, right - left, bottom - top);
       ctx.save();
       ctx.clip(coast, 'evenodd');
@@ -117,6 +116,8 @@ export function createTiles(district, streets) {
             const tile = document.createElement('canvas');
             tile.width = tile.height = pixels + 2;
             const paint = tile.getContext('2d', {alpha: false});
+            paint.fillStyle = '#19677e';
+            paint.fillRect(0, 0, tile.width, tile.height);
             paint.setTransform(density, 0, 0, density, 1 - x * density, 1 - z * density);
             const box = [x - 3, z - 3, x + size + 3, z + size + 3];
             detail(paint, coast, district.piers, streets(...box), blocks(...box), parks(...box), density);

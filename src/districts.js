@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import layout from '../assets/models/layout.json';
+import {layout} from './layout.js';
+import {MAP_SCALE,scaleDistrict} from './map-scale.js';
 
 const buildings=new Map(), coast=new Map(), markings=new Map();
 const cell=(x,z)=>Math.floor(x/40)*1024+Math.floor(z/40);
@@ -103,7 +104,8 @@ export function stopCamera(target,desired){
 export async function indexMap(){
   const res=await fetch('/hk-map.json');
   if(!res.ok)throw Error('Missing offline map');
-  Object.assign(district,await res.json());
+  Object.assign(district,scaleDistrict(await res.json()));
+  buildings.clear();coast.clear();markings.clear();
   for(const poly of district.land){
     for(let i=0,j=poly.length-2;i<poly.length;j=i,i+=2){
       const edge=[poly[j],poly[j+1],poly[i],poly[i+1]];
@@ -120,7 +122,7 @@ export async function indexMap(){
     for(const [x,z,a,s] of layout.props[name]||[]){
       const shape=[];
       for(const [u,v] of [[-w,-d],[w,-d],[w,d],[-w,d]]){
-        shape.push(x+(u*Math.cos(a)+v*Math.sin(a))*s/2,z+(-u*Math.sin(a)+v*Math.cos(a))*s/2);
+        shape.push(x+(u*Math.cos(a)+v*Math.sin(a))*s*MAP_SCALE/2,z+(-u*Math.sin(a)+v*Math.cos(a))*s*MAP_SCALE/2);
       }
       indexRow(buildings,shape,0,40,2,[h*s,shape]);
     }
@@ -153,7 +155,7 @@ function streetLighting(){
     ctx.globalCompositeOperation='lighter';
     for(const [name,[w,h]] of Object.entries(sizes))for(const [a,b,angle] of layout.props[name]){
       if(Math.abs(a-center.x)>40||Math.abs(b-center.y)>40)continue;
-      paint(a,b,angle,w,h);
+      paint(a,b,angle,w*MAP_SCALE,h*MAP_SCALE);
       if(name==='Lantern')paint(a+1.2*Math.sin(angle),b+1.2*Math.cos(angle),angle,5.4,5.4,true);
     }
     map.needsUpdate=true;
@@ -230,10 +232,10 @@ export function streetSurface(material,{granite,asphalt,wear},lampPower,wet){
       if(width&&!roads.has(width))roads.set(width,new Path2D());
       const path=width?roads.get(width):areas;
       path.moveTo(p[start],p[start+1]);
-      if(width>=6)lanes.moveTo(p[1],p[2]);
+      if(width>=6*MAP_SCALE)lanes.moveTo(p[1],p[2]);
       for(let i=start+2;i<p.length;i+=2){
         path.lineTo(p[i],p[i+1]);
-        if(width>=6)lanes.lineTo(p[i],p[i+1]);
+        if(width>=6*MAP_SCALE)lanes.lineTo(p[i],p[i+1]);
       }
       if(!width)path.closePath();
     }

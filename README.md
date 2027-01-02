@@ -6,7 +6,9 @@ An Android birthday sandbox around Victoria Harbour. The APK includes both Blend
 
 ## Operation 16/1
 
-Version 2.0.0 opens in the phone language. Chinese and Cantonese locales use Traditional Chinese. Other locales use English. Choose **Pause → Harbour → Language** to set **English**, **繁體中文** or **Phone language**. The title and pause shortcuts change language immediately. The phone remembers your choice.
+Version 2.0.1 opens in the phone language. Chinese and Cantonese locales use Traditional Chinese. Other locales use English. Choose **Pause → Harbour → Language** to set **English**, **繁體中文** or **Phone language**. The title and pause shortcuts change language immediately. The phone remembers your choice.
+
+On ordinary days the harbour screens change every 15 seconds by the game clock. They cycle through a red-sailed junk, the local time, a Star Ferry and a day or night scene. During January 2–15, the cake, candles, present and confetti frame a live countdown to Sumila’s birthday. Zoom in for the full timer. Distant screens show the largest remaining unit so it stays legible. The balcony follows the same schedule.
 
 Tap **Fragments** to choose any uncompleted mission. Walk to the gold beacon or travel there from the list. The vault in Harbour Bank and the roof lift at Two IFC are behind the display cases. Hold the action button at the vault or antenna until it fills. In the harbour, visit all three buoys and collect the waterproof capsule. On the TST waterfront, drive through the gates, block the cake van to collect its box, or sound the alarm at the pier and evade patrols for 45 seconds. Finish all six in any order. The game saves each reward immediately. Unfinished attempts can be retried.
 
@@ -67,7 +69,9 @@ The Android opt-in schedules the next twelve months of festival reminders on the
 
 ## Map sources
 
-The 16.8 by 11.2 km map uses Hong Kong 1980 Grid coordinates with one unit per metre. The origin is 114.17 E, 22.29 N. The map covers the main harbour and surrounding districts. It has simplified shorelines, selected street and building outlines, estimated heights where data is missing, and a smoothed elevation grid. Street widths, roof shapes, interiors, multi-level junctions and decorative objects are artistic approximations. The game renders roads, grass, water, boat movements and companion poses at runtime.
+The 16.8 by 11.2 km source map uses the Hong Kong 1980 Grid, with its local origin at 114.17 E, 22.29 N. Version 2.0.1 scales outdoor distances to 75% on both horizontal axes, giving a 12.6 by 8.4 km playable map. Heights, characters, vehicles and rooms retain their original dimensions. The chart measures distances in game metres. Saved waypoints from 2.0.0 move to the matching location on the smaller map when loaded.
+
+The map covers the main harbour and surrounding districts. It has simplified shorelines, selected street and building outlines, estimated heights where data is missing, and a smoothed elevation grid. Street widths, roof shapes, interiors, multi-level junctions and decorative objects are artistic approximations. The game renders roads, grass, water, boat movements and companion poses at runtime.
 
 Building heights are derived in part from [Building, Lands Department, HKSAR Government](https://portal.csdi.gov.hk/csdi-webpage/dataset/landsd_rcd_1637211194312_35158). The 1.7.0 map matches 18,098 footprints to base and top elevations and adds 285 upper sections over podiums. The artwork and placement of the light shows are original interpretations.
 
@@ -84,12 +88,13 @@ node tests/festivals.cjs
 node tests/play.cjs --source
 node tests/play.cjs --source --buildings
 node tests/skyline.cjs
+node tests/screens.cjs
 node tests/harbour-views.cjs
 node tests/detail.cjs
-node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.0.apk --quick
-node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.0.apk --language
-node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.0.apk --buildings
-node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.0.apk --updates
+node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.1.apk --quick
+node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.1.apk --language
+node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.1.apk --buildings
+node tests/play.cjs docs/Victoria-Harbour-Chaos-2.0.1.apk --updates
 node tests/download.cjs
 ```
 

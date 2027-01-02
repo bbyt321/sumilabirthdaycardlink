@@ -4,6 +4,7 @@ const {writeFileSync,mkdirSync}=require('node:fs');
 const assert=require('node:assert/strict');
 
 async function run(){
+  const {MAP_SCALE}=await import('../src/map-scale.js');
   const vite=await import('vite');
   const server=await vite.createServer({server:{host:'127.0.0.1',port:5296,watch:null,hmr:false}});
   await server.listen();
@@ -37,6 +38,10 @@ async function run(){
       ['lamps','night',[-874,2.1,389],[-880,1.34,382],59]
     ];
     for(const [name,theme,eye,focus,fov] of views){
+      for(const axis of [0,2]){
+        eye[axis]+=focus[axis]*(MAP_SCALE-1);
+        focus[axis]*=MAP_SCALE;
+      }
       const result=await page.evaluate(({name,theme,eye,focus,fov})=>{
         const g=window.harbour, p=g.player.position;
         g.applyTheme(theme);g.camera.fov=fov;g.camera.updateProjectionMatrix();

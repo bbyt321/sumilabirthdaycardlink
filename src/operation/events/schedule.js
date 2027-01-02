@@ -1,10 +1,13 @@
 import {DAY} from '../../calendar.js';
+import {mapPosition} from '../../map-scale.js';
+import anchors from '../anchors.js';
 
 const cycle = 10 * 60 * 1000;
 const evening = 19 * 60 * 60 * 1000;
 const nyeEvening = 20 * 60 * 60 * 1000;
 
-export const harbourFireworks = {x:-334, z:26};
+const [launchX,launchZ] = anchors.finale.launch;
+export const harbourFireworks = {x:launchX,z:launchZ};
 
 const shows = {
   newYear: {duration:38, first:0, interval:.84, columns:3, colors:[0xffca4e,0xffecb2,0xff524b,0x80c9ff]},
@@ -38,7 +41,7 @@ export function scheduledShow(clock,now) {
 }
 
 // Fixed launch positions in the water between the two Star Ferry piers.
-const pads = [harbourFireworks,{x:-459,z:63},{x:-217,z:-33},{x:-388,z:-116},{x:-262,z:116}];
+const pads = [harbourFireworks,mapPosition(-459,63),mapPosition(-217,-33),mapPosition(-388,-116),mapPosition(-262,116)];
 const patterns=['chrysanthemum','ring','willow','peony'];
 const birthdayPatterns=['heart','star','letter','date'];
 const longestCue=4.35;

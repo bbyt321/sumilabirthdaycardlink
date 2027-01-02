@@ -276,23 +276,26 @@ async function run(){
     await page.tap('#unstuck-button');
     await page.tap('#theme-button');
     if(source){
-      await page.evaluate(()=>{
+      await page.evaluate(async()=>{
         const g=window.harbour;
-        g.player.position.set(-420,-.47,-85);g.cameraYaw=2.51;g.cameraPitch=.065;g.player.rotation.y=1.15;g.updateCamera(1);
+        const {mapPosition}=await import('/map-scale.js');
+        g.player.position.copy({...mapPosition(-420,-85),y:-.47});g.cameraYaw=2.51;g.cameraPitch=.065;g.player.rotation.y=1.15;g.updateCamera(1);
       });
     }
     await snapshot(page,'night');
     await page.tap('#theme-button');
     if(source){
-      await page.evaluate(()=>{
+      await page.evaluate(async()=>{
         const g=window.harbour;
-        g.player.position.set(-676,-.47,130);g.cameraYaw=2.48;g.cameraPitch=.09;g.player.rotation.y=1.46;
+        const {mapPosition}=await import('/map-scale.js');
+        g.player.position.copy({...mapPosition(-676,130),y:-.47});g.cameraYaw=2.48;g.cameraPitch=.09;g.player.rotation.y=1.46;
         g.cameraDistance=1.18;g.updateCamera(1);
       });
       await snapshot(page,'swimming');
       await confirmCharacter(page);
-      await page.evaluate(()=>{
-        const g=window.harbour;g.player.position.set(-56,0,-359.1);g.cameraYaw=2.71;g.cameraPitch=.14;
+      await page.evaluate(async()=>{
+        const {mapPosition}=await import('/map-scale.js');
+        const g=window.harbour;g.player.position.copy({...mapPosition(-56,-359.1),y:0});g.cameraYaw=2.71;g.cameraPitch=.14;
         g.player.rotation.y=1.78;g.cameraDistance=1.3;g.updateCamera(1);
       });
       await snapshot(page,'promenade');
@@ -319,17 +322,18 @@ async function run(){
       const checks=await page.evaluate(async()=>{
         const g=window.harbour;
         const {passable,isWater,layout,district,groundAt}=await import('/harbour.js');
+        const {mapPoint,MAP_SCALE}=await import('/map-scale.js');
         const checks={};
         const p=g.player.position;
         const stops=layout.points;
         checks.geometry=district.blocks.length>20000&&district.roads.length>30000&&groundAt(0,0)===0;
-        checks.piers=!isWater(-907,326)&&isWater(-872,356)&&!isWater(-48,-398);
-        checks.buildings=!passable(-1105,521)&&!passable(-48,-398)&&passable(...stops.spawn);
-        checks.vehicles=!passable(0,0,0,'car')&&!passable(-907,326,0,'boat')&&passable(0,0,0,'boat');
+        checks.piers=!isWater(...mapPoint([-907,326]))&&isWater(...mapPoint([-872,356]))&&!isWater(...mapPoint([-48,-398]));
+        checks.buildings=!passable(...mapPoint([-1105,521]))&&!passable(...mapPoint([-48,-398]))&&passable(...stops.spawn);
+        checks.vehicles=!passable(0,0,0,'car')&&!passable(...mapPoint([-907,326]),0,'boat')&&passable(0,0,0,'boat');
         checks.rides=stops.rides.every(([type,x,z])=>passable(x,z,0,type.endsWith('boat')?'boat':'car'));
         checks.stations=stops.travel.every(([,x,z])=>passable(x,z)&&!isWater(x,z));
         checks.markers=[stops.cake,...stops.rally,...stops.gifts.slice(0,-1)].every(([x,z])=>passable(x,z)&&!isWater(x,z))&&isWater(...stops.ferry);
-        checks.ferryRoutes=g.routes.every(route=>route.getLength()>900&&route.getPoints(150).every(pt=>isWater(pt.x,pt.y)));
+        checks.ferryRoutes=g.routes.every((route,i)=>Math.abs(route.getLength()-[1012,1414][i]*MAP_SCALE)<1&&route.getPoints(150).every(pt=>isWater(pt.x,pt.y)));
         checks.rigs=g.dog.userData.bones.FrontLPaw.isBone&&g.shark.userData.bones.Fluke.isBone;
         g.resetPlayerAtPier();
         p.copy(g.vehicles[0].position);g.tryRide();

@@ -1,23 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import * as THREE from 'three';
-import anchors from '../planning/operation-16-1/anchors.json' with { type: 'json' };
+import planning from '../planning/operation-16-1/anchors.json' with { type: 'json' };
+import anchors from '../src/operation/anchors.js';
+import { layout } from '../src/layout.js';
 import { ids, operationSave } from '../src/operation/progress.js';
+import { deliveryCourse, Missions, swimBuoys } from '../src/operation/missions.js';
+import { Doors } from '../src/doors.js';
+import { indexMap, passable } from '../src/districts.js';
 
 // Load the production collision grid and door resolver without Vite or a renderer.
-const layout = new URL('../assets/models/layout.json', import.meta.url);
-const loader = registerHooks({
-  load(url, context, next) {
-    if (url !== layout.href) return next(url, context);
-    return { format: 'module', source: `export default ${readFileSync(layout, 'utf8')}`, shortCircuit: true };
-  }
-});
-const { Missions } = await import('../src/operation/missions.js');
-const { Doors } = await import('../src/doors.js');
-const { indexMap, passable } = await import('../src/districts.js');
-loader.deregister();
 const fetch = globalThis.fetch;
 const Image = globalThis.Image;
 try {
@@ -68,7 +61,7 @@ function game(fragments = []) {
     }
   };
   g.scene.add(g.player, g.contact);
-  g.vehicles = [g.makeVehicle('convertible', new THREE.Vector3(-81, 0, -446))];
+  g.vehicles = layout.points.rides.map(([type, x, z]) => g.makeVehicle(type, new THREE.Vector3(x, 0, z)));
   const q = g.quests = new Missions(g);
   g.move = p => g.player.position.set(p.x ?? p[0], 0, p.z ?? p[1]);
   g.start = id => {
@@ -78,6 +71,20 @@ function game(fragments = []) {
   };
   return g;
 }
+
+test('runtime anchors scale outdoor coordinates and preserve planning metadata', () => {
+  const scale = ([x, z]) => [x * .75, z * .75];
+  assert.deepEqual(anchors, {
+    ...planning,
+    heist: { ...planning.heist, drop: scale(planning.heist.drop) },
+    swim: { buoys: planning.swim.buoys.map(scale), capsule: scale(planning.swim.capsule) },
+    drive: { ...planning.drive, path: planning.drive.path.map(scale) },
+    van: { loop: planning.van.loop.map(scale) },
+    escape: { alarm: scale(planning.escape.alarm) },
+    home: { ...planning.home, lookAt: scale(planning.home.lookAt) },
+    finale: { launch: scale(planning.finale.launch) }
+  });
+});
 
 test('escape can be first, pauses, soft-fails in safety and clears after 45 active seconds', () => {
   const g = game(), q = g.quests;
@@ -142,7 +149,7 @@ test('swim counts distinct buoys by boat or swimming and requires a nearby capsu
   assert.equal(q.interact(), false);
   g.player.userData.mounted = g.makeVehicle('boat', g.player.position);
   for (const i of [2, 2, 1]) {
-    g.move(anchors.swim.buoys[i]);
+    g.move(swimBuoys[i]);
     q.update(.1);
   }
   assert.equal(q.objective().progress, '3 / 3');
@@ -154,26 +161,32 @@ test('swim counts distinct buoys by boat or swimming and requires a nearby capsu
 
 test('driving needs a road vehicle, ordered checkpoints and a fresh timer on retry', () => {
   const g = game(), q = g.quests;
+  const { path, gates } = deliveryCourse;
+  assert.deepEqual(q.course.map(({group}) => [group.position.x, group.position.z]), gates.map(i => path[i]));
   g.start('drive');
   assert.ok(g.player.userData.mounted);
-  g.move(anchors.drive.path[6]);
+  g.move(path[gates[2]]);
   q.update(66);
   assert.match(q.prompt().label, /Retry/);
   assert.ok(q.interact());
   assert.deepEqual(g.player.position.toArray(), g.player.userData.mounted.position.toArray());
-  g.move(anchors.drive.path[5]);
+  g.move(path[gates[1]]);
   q.update(1);
   assert.match(q.objective().progress, /^0 \/ 6/);
   g.player.userData.mounted = null;
-  g.move(anchors.drive.path[3]);
+  g.move(path[gates[0]]);
   q.update(1);
   assert.match(q.objective().progress, /^0 \/ 6/);
   q.update(64);
   assert.equal(q.active, null);
   assert.deepEqual(g.events, []);
   g.start('drive');
-  for (const waypoint of anchors.drive.path.slice(1)) {
-    g.move(waypoint);
+  for (let i = 1; i < path.length; i++) {
+    if (i > gates.at(-2)) {
+      const { x, z } = q.objective().target;
+      assert.deepEqual([x, z], path[i]);
+    }
+    g.move(path[i]);
     q.update(2);
   }
   assert.deepEqual(g.state.operation.fragments, ['drive']);
@@ -218,7 +231,7 @@ test('van follows streets, requires a physical stop and rejects remote and expir
   assert.notEqual(q.pins()[4].x, pin.x);
   g.start('van');
   assert.equal(q.interact(), false);
-  g.player.userData.mounted = g.vehicles[0];
+  g.player.userData.mounted = g.vehicles.find(ride => ride.userData.type === anchors.drive.ride);
   q.update(.05);
   assert.ok(q.stopped);
   assert.equal(q.interact(), false);

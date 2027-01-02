@@ -1,11 +1,12 @@
 import {Ornament,place,pastels,gold,cream,mint,red,rose,TAU,disposeTree} from './festival-art.js';
-import {groundAt} from './harbour.js';
+import {groundAt} from './districts.js';
+import {MAP_SCALE,mapPosition} from './map-scale.js';
 import * as THREE from 'three';
 
 export const eggs=[[-853,397],[412,626],[-850,478],[-56,-359.1],[403,-370],[-1027,-1203],[-665,41],[-255,-209]]
-  .map(([x,z],index)=>({x,z,index}));
-export const raceStart={x:-765,z:110};
-const finish=35;
+  .map(([x,z],index)=>({...mapPosition(x,z),index}));
+export const raceStart=mapPosition(-765,110);
+const gateSpacing=100*MAP_SCALE, laneOffset=11*MAP_SCALE;
 const near=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 export class EggHunt {
@@ -68,7 +69,7 @@ function team(parent,c,z) {
       p.ball(gold,x,.08,.92*s,.34,.22,.07);
     }
   }
-  const hull=p.mesh(parent,0,0,z);
+  const hull=p.mesh(parent,raceStart.x,0,z);
   const paddle=new Ornament();
   paddle.drum(0x743d20,0,-.88,0,.064,.076,2.5,6);
   paddle.box(0xffc35c,0,-2.07,0,.41,.93,.136);
@@ -80,8 +81,8 @@ export class DragonRace {
   constructor(game) {
     this.game=game;
     this.root=new THREE.Group();game.scene.add(this.root);
-    this.teams=[team(this.root,red,99),team(this.root,0x00947e,121)];
-    this.gates=Array.from({length:9},(_,i)=>({x:raceStart.x+i*100,z:raceStart.z}));
+    this.teams=[team(this.root,red,raceStart.z-laneOffset),team(this.root,0x00947e,raceStart.z+laneOffset)];
+    this.gates=Array.from({length:9},(_,i)=>({x:raceStart.x+i*gateSpacing,z:raceStart.z}));
     const p=new Ornament();
     for(const side of [-1,1]){
       p.drum(rose,0,.34,side*4,.52,.73,1.22);p.ring(cream,0,.54,side*4,.62,.091);
@@ -94,11 +95,12 @@ export class DragonRace {
   }
   update(t,player) {
     const g=this.game;
+    const lastGate=this.gates.length-1, finish=this.gates[lastGate].x;
     const swimming=g.state.character==='shark'&&!g.player.userData.mounted;
     if(!this.gate && swimming && near(player,raceStart)<6){
       this.start=t;this.gate=1;this.boostUntil=t+2;g.showToast('Dragon boat race · Swim east');
     }
-    if(this.gate && (!swimming || Math.abs(player.z-raceStart.z)>65 || t-this.start>65)){
+    if(this.gate && (!swimming || Math.abs(player.z-raceStart.z)>65*MAP_SCALE || t-this.start>65)){
       this.gate=0;this.boostUntil=0;g.showToast('Race ended · Return to the first gate');
     }
     const elapsed=this.gate?t-this.start:t%32;
@@ -106,7 +108,7 @@ export class DragonRace {
     for(let j=0;j<2;j++){
       const {hull,oars}=this.teams[j];
       const phase=elapsed*TAU*1.5+j*.72;
-      hull.position.x=raceStart.x+elapsed*(25+j*.85);
+      hull.position.x=raceStart.x+elapsed*(25+j*.85)*MAP_SCALE;
       hull.position.y=.061*Math.sin(phase);
       const distance=near(hull.position,player);closest=Math.min(closest,distance);
       for(let i=0;i<16;i++){
@@ -122,7 +124,7 @@ export class DragonRace {
     if(closest<130 && this.lastBeat!==Math.floor(elapsed*3)){
       this.lastBeat=Math.floor(elapsed*3);g.audio.drum(this.lastBeat%2===0);
     }
-    if(this.gate && this.gate<8 && near(player,this.gates[this.gate])<6) {
+    if(this.gate && this.gate<lastGate && near(player,this.gates[this.gate])<6) {
       this.gate++;this.boostUntil=t+2.5;g.audio.chirp();g.showToast('Buoy boost');
     }
     if(this.gate && player.x>=finish){
@@ -130,7 +132,7 @@ export class DragonRace {
       g.showToast(`Finish · ${place} / 3 · ${elapsed.toFixed(1)} s`);
       g.effects.confetti(player,24);this.gate=0;this.boostUntil=0;
     }
-    if(this.gate)while(this.gate<8 && player.x>this.gates[this.gate].x+6)this.gate++;
+    if(this.gate)while(this.gate<lastGate && player.x>this.gates[this.gate].x+6)this.gate++;
   }
   dispose(){disposeTree(this.root);}
 }

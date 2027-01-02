@@ -1,4 +1,5 @@
 import { district, groundAt, isWater, passable } from '../../districts.js';
+import { MAP_SCALE } from '../../map-scale.js';
 
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -13,7 +14,8 @@ export function trace(a, b, allowed, spacing = .65) {
 
 export function clearSight(a, b, eye = 1.5, targetHeight = .65) {
   const y = a.y + eye, dy = b.y + targetHeight - y;
-  return trace(a, b, (x, z, t) => passable(x, z, Math.max(.35, y + dy * t - groundAt(x, z))), .6);
+  // Sample within the 36 cm foot collider, including narrow street furniture.
+  return trace(a, b, (x, z, t) => passable(x, z, Math.max(.35, y + dy * t - groundAt(x, z))), .3);
 }
 
 export function nearPoint(origin, allowed, min, radius) {
@@ -79,7 +81,7 @@ export class Roads {
   constructor(rows = district.roads) {
     for (const row of rows || []) {
       const width = row[0];
-      if (width < 5.5) continue;
+      if (width < 5.5 * MAP_SCALE) continue;
       for (let i = 3; i < row.length; i += 2) {
         const x = row[i - 2], z = row[i - 1], dx = row[i] - x, dz = row[i + 1] - z;
         const length = Math.hypot(dx, dz);

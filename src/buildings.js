@@ -4,7 +4,7 @@ import {Interior} from './interior.js';
 import {capacity, take, valuables, venues} from './inventory.js';
 import {bindBackpack} from './backpack.js';
 import {HomeFlat} from './operation/home.js';
-import anchors from '../planning/operation-16-1/anchors.json' with { type: 'json' };
+import anchors from './operation/anchors.js';
 import * as THREE from 'three';
 import {canvasMap} from './festival-art.js';
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import anchors from '../../planning/operation-16-1/anchors.json' with { type: 'json' };
+import anchors from './anchors.js';
 import { groundAt, isWater } from '../districts.js';
+import { MAP_SCALE } from '../map-scale.js';
 import { award, ids } from './progress.js';
 import { missionText } from './missions/text.js';
 import { Rooftop } from './missions/roof.js';
@@ -9,10 +10,32 @@ import { beacon, buoy, checkpoint, courseTurn, dressVan, parcel } from './missio
 const point = ([x, z]) => ({ x, z });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const outside = door => ({ x: door.x + door.nx * 2, z: door.z + door.nz * 2 });
-const path = anchors.drive.path.map(point);
-const gates = anchors.drive.gates;
+
+// Adjust the scaled delivery line around the waterfront buildings and street furniture.
+// Entries replace single planning points with one or more points in world metres.
+const driveDetours = {
+  1: [[-39.25, -285.5]],
+  2: [[-42.75, -278.5]],
+  4: [[36, -263.825]],
+  5: [[67.5, -266.825]],
+  7: [[106.25, -266.75]],
+  9: [[145.125, -269.575]],
+  10: [[184.5, -270.4], [188.2, -270]],
+  11: [[197.9, -270.1]],
+  12: [[200.4, -272.5], [204.1, -272.9]]
+};
+export const deliveryCourse = { path: [], gates: [] };
+for (const [i, anchor] of anchors.drive.path.entries()) {
+  if (anchors.drive.gates.includes(i)) deliveryCourse.gates.push(deliveryCourse.path.length);
+  deliveryCourse.path.push(...(driveDetours[i] ?? [anchor]));
+}
+const path = deliveryCourse.path.map(point);
+const gates = deliveryCourse.gates;
+const bendRange = path.slice(0, -1).map((p, i) => Math.min(3, distance(p, path[i + 1]) / 4));
 const loop = anchors.van.loop.map(point);
-const buoys = anchors.swim.buoys.map(point);
+// Cake Island keeps its game-sized collision surface. Shift the middle buoy to clear it.
+export const swimBuoys = anchors.swim.buoys.map(([x, z], i) => i === 1 ? [x + 8, z + 8] : [x, z]);
+const buoys = swimBuoys.map(point);
 const capsule = point(anchors.swim.capsule);
 const drop = point(anchors.heist.drop);
 const vault = { x: 0, z: -5.35 };
@@ -70,6 +93,7 @@ export class Missions {
       const { x, z } = path[index];
       gate.group.position.set(x, groundAt(x, z), z);
       gate.group.rotation.y = Math.atan2(x - path[index - 1].x, z - path[index - 1].z);
+      gate.group.scale.set(MAP_SCALE, 1, MAP_SCALE);
       g.scene.add(gate.group);
       return gate;
     });
@@ -414,7 +438,7 @@ export class Missions {
     }
     if (this.room || !this.driving) return;
     const next = gates[this.gate];
-    while (this.bend < next && distance(this.player, path[this.bend]) <= 8) this.bend++;
+    while (this.bend < next && distance(this.player, path[this.bend]) <= bendRange[this.bend]) this.bend++;
     if (distance(this.player, path[next]) > 5) return;
     this.gate++;
     if (this.gate === gates.length) return this.finish();

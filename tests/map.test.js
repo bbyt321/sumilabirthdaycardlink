@@ -1,26 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {registerHooks} from 'node:module';
-import anchors from '../planning/operation-16-1/anchors.json' with {type: 'json'};
-import layout from '../assets/models/layout.json' with {type: 'json'};
+import anchors from '../src/operation/anchors.js';
+import {layout} from '../src/layout.js';
+import {MAP_SCALE} from '../src/map-scale.js';
+import {district, indexMap, isWater, passable} from '../src/districts.js';
+import {cakeHeight} from '../src/scenery.js';
+import {swimBuoys} from '../src/operation/missions.js';
 import {operationSave} from '../src/operation/progress.js';
 import {distance, projection, visibleBounds, withinMap, zoomAt} from '../src/operation/map/projection.js';
 import {bindGestures} from '../src/operation/map/gestures.js';
+import {drawScene} from '../src/operation/map/draw.js';
 import {createRouter} from '../src/operation/map/routes.js';
 import {filterNames, legend, liveMarkers, mapText, playerPoint} from '../src/operation/map/markers.js';
 
-test('HK80 projection, camera heading, north lock and inverse use the chart bounds', () => {
-  const chart = projection(3360, 2240, [400, -2800], .2);
-  assert.deepEqual(chart.project(-8000, -8400), [0, 0]);
-  assert.deepEqual(chart.project(8800, 2800), [3360, 2240]);
-  assert.deepEqual(visibleBounds(chart), [-8000, -8400, 8800, 2800]);
+const bounds = [-6000, -6300, 6600, 2100];
+const fetch = globalThis.fetch, Image = globalThis.Image;
+try {
+  globalThis.fetch = async () => new Response(readFileSync(new URL('../public/hk-map.json', import.meta.url)));
+  globalThis.Image = class { async decode() {} };
+  await indexMap();
+} finally {
+  globalThis.fetch = fetch;
+  if (Image) globalThis.Image = Image;
+  else delete globalThis.Image;
+}
+
+test('projection, camera heading, north lock and inverse use the runtime chart bounds', () => {
+  assert.deepEqual(district.bounds, bounds);
+  const [left, top, right, bottom] = district.bounds;
+  const chart = projection(3360, 2240, [(left + right) / 2, (top + bottom) / 2], 3360 / (right - left));
+  assert.deepEqual(chart.project(left, top), [0, 0]);
+  assert.deepEqual(chart.project(right, bottom), [3360, 2240]);
+  assert.deepEqual(visibleBounds(chart), bounds);
   const camera = projection(220, 220, [0, 0], .5, Math.PI / 2);
   assert.deepEqual(camera.project(-100, 0), [110, 60]);
   assert.deepEqual(projection(220, 220, [0, 0], .5).project(0, -100), [110, 60]);
   for (const angle of [0, .72, -2.76]) {
     const view = projection(591, 306, layout.points.spawn, .78, angle);
-    for (const p of [...anchors.swim.buoys, anchors.finale.launch, ...anchors.van.loop]) {
+    for (const p of [...swimBuoys, anchors.finale.launch, ...anchors.van.loop]) {
       assert(distance(view.unproject(...view.project(...p)), p) < 1e-9);
     }
     const start = [51, 177], end = [110, 185];
@@ -40,13 +58,14 @@ test('one tap pins, drags and pinches preserve the gesture focus and suppress re
     getBoundingClientRect: () => ({left: 20, top: 15})
   };
   const input = (type, id, x, y) => events[type]({type, button: 0, pointerId: id, clientX: x + 20, clientY: y + 15, preventDefault() {}});
-  const gestures = bindGestures(canvas, [-8000, -8400, 8800, 2800], () => {}, (_, point) => taps.push(point));
-  gestures.set([0, 0], 1);
+  const gestures = bindGestures(canvas, district.bounds, () => {}, (_, point) => taps.push(point));
+  const [x, z] = layout.points.spawn;
+  gestures.set([x, z], 1);
   input('pointerdown', 1, 250, 150);
   input('pointerup', 1, 250, 150);
   input('pointerdown', 1, 100, 150);
   input('pointermove', 1, 150, 150);
-  assert.deepEqual(gestures.view.center, [-50, 0]);
+  assert.deepEqual(gestures.view.center, [x - 50, z]);
   input('pointerdown', 2, 250, 150);
   const focus = gestures.view.unproject(200, 150);
   input('pointermove', 2, 350, 150);
@@ -57,7 +76,32 @@ test('one tap pins, drags and pinches preserve the gesture focus and suppress re
   input('pointerdown', 3, 99, 120);
   input('pointercancel', 3, 99, 120);
   input('lostpointercapture', 3, 99, 120);
-  assert.deepEqual(taps, [[0, 0]]);
+  assert.deepEqual(taps, [[x, z]]);
+});
+
+test('chart labels project landmarks and travel stops in world metres', () => {
+  const labels = new Map();
+  const ctx = {
+    save() {}, restore() {}, translate() {}, scale() {}, rotate() {},
+    beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, strokeText() {},
+    createRadialGradient: () => ({addColorStop() {}}),
+    measureText: text => ({width: text.length * 4}),
+    fillText: (text, x, z) => labels.set(text, [x, z])
+  };
+  const [x, z] = layout.points.spawn;
+  const game = {buildings: {}, player: {position: {x, z}}, cameraYaw: 0, state: {operation: {language: 'en'}}};
+  const view = projection(900, 560, [260, -275], .24);
+  drawScene(ctx, view, game, {district, layout, markers: [], tiles() {}}, false);
+  const [centralX, centralY] = view.project(x, z);
+  const [promenadeX, promenadeY] = view.project(258, -274.5);
+  assert.deepEqual(labels.get('Central'), [centralX, centralY + 38]);
+  assert.deepEqual(labels.get('Victoria Harbour'), view.project(-273.75, 48.75));
+  assert.deepEqual(labels.get('TST Promenade'), [promenadeX, promenadeY + 23]);
+
+  const overview = projection(900, 560, [300, -2100], .1);
+  labels.clear();
+  drawScene(ctx, overview, game, {district, layout, markers: [], tiles() {}}, false);
+  assert.deepEqual(labels.get('Kowloon'), [450, 280]);
 });
 
 test('street routes use shared junctions, obey car restrictions and reject blocked destinations', () => {
@@ -80,38 +124,30 @@ test('water routes reject even a narrow island, including a boat-only obstacle',
   assert.deepEqual(route([0, 10], [100, 10]).points, [[0, 10], [100, 10]]);
 });
 
-test('real harbour routes cover Central pier, the road loop, three buoys and a shore crossing', async t => {
-  const layoutUrl = new URL('../assets/models/layout.json', import.meta.url).href;
-  const hooks = registerHooks({load(url, context, next) {
-    if (url === layoutUrl) return {format: 'module', shortCircuit: true, source: `export default ${JSON.stringify(layout)}`};
-    return next(url, context);
-  }});
-  const previous = {fetch: globalThis.fetch, Image: globalThis.Image};
-  t.after(() => {hooks.deregister();Object.assign(globalThis, previous);});
-  globalThis.fetch = async () => new Response(readFileSync(new URL('../public/hk-map.json', import.meta.url)));
-  globalThis.Image = class { async decode() {} };
-  const geography = await import('../src/districts.js');
-  await geography.indexMap();
-  const route = createRouter(geography.district, geography);
+test('real harbour routes cover Central pier, the road loop, three buoys and a shore crossing', () => {
+  const route = createRouter(district, {isWater, passable, waterObstacle: (x, z) => cakeHeight(x, z) !== null});
   assert.equal(route(layout.points.spawn, anchors.heist.drop).kind, 'road');
   const loop = anchors.van.loop;
   assert.deepEqual(route(loop[0], loop[5], 'car').points, loop.slice(0, 6));
-  const buoys = anchors.swim.buoys;
-  assert.equal(route(buoys[0], buoys[1], 'boat').kind, 'water');
-  assert.equal(route(buoys[1], buoys[2], 'boat').kind, 'water');
+  const swimRoute = [...swimBuoys, anchors.swim.capsule];
+  for (let i = 1; i < swimRoute.length; i++) {
+    assert.equal(route(swimRoute[i - 1], swimRoute[i], 'boat').kind, 'water');
+  }
   for (const destination of [anchors.escape.alarm, anchors.finale.launch]) {
     const crossing = route(layout.points.spawn, destination);
     assert.equal(crossing.kind, 'water');
     assert.deepEqual(crossing.points[0], layout.points.spawn);
     assert.deepEqual(crossing.points.at(-1), destination);
-    assert(crossing.points.every(point => withinMap(point, geography.district.bounds)));
-    assert(crossing.points.some(p => geography.isWater(...p)));
+    assert(crossing.points.every(point => withinMap(point, district.bounds)));
+    assert(crossing.points.some(p => isWater(...p)));
   }
 });
 
 test('saved waypoint, language and radar orientation survive reload, including a zero coordinate', () => {
   const saved = operationSave({waypoint: [0, -55], language: 'zh-Hant', north: true});
+  assert.deepEqual(saved.waypoint, [0, -41.25]);
   assert.deepEqual(operationSave(JSON.parse(JSON.stringify(saved))), saved);
+  assert.deepEqual(operationSave({waypoint: [0, -55], waypointScale: MAP_SCALE}).waypoint, [0, -55]);
   assert.equal(operationSave({waypoint: [Infinity, 0]}).waypoint, null);
   for (const value of [...filterNames, ...Object.values(legend), ...layout.points.travel.map(stop => stop[0])]) {
     assert.equal(mapText(value, 'en'), value);
@@ -134,7 +170,7 @@ test('live mission, van, patrol, home, screen and festival layers respect filter
   const missions = markers('missions');
   assert.deepEqual(missions.filter(m => m.pin).map(m => m.pin.number), [1, 2, 3, 4, 5, 6]);
   assert.equal(missions.filter(m => m.kind === 'done').length, 1);
-  assert.deepEqual(missions.filter(m => m.kind === 'buoy').map(m => m.point), anchors.swim.buoys);
+  assert.deepEqual(missions.filter(m => m.kind === 'buoy').map(m => m.point), swimBuoys);
   assert.deepEqual(markers('police').map(m => m.kind), ['foot', 'swim', 'patrolCar', 'patrolBoat']);
   assert.deepEqual(markers('home').map(m => m.kind), ['home', 'screen']);
   assert.deepEqual(markers('vehicles')[0].point, [13, 4]);

@@ -1,12 +1,16 @@
 import * as THREE from 'three';
-import {layout,groundAt,isWater} from './harbour.js';
+import {groundAt,isWater} from './districts.js';
+import {layout} from './layout.js';
+import {MAP_SCALE,mapPoint,mapPosition} from './map-scale.js';
 import {Ornament,place,presents,sign,gold,cream,mint,rose,red,TAU,pastels,disposeTree,balloon,rabbit,zongzi} from './festival-art.js';
 
-export const island={x:-452,z:-30};
-export const tree={x:-1189,z:-1162};
-export const arch={x:-858,z:410};
+export const island=mapPosition(-452,-30);
+export const tree=mapPosition(-1189,-1162);
+export const arch=mapPosition(-858,410);
 const tiers=[[22,.55,0xffaad1],[15,1.78,0xffdf92],[8,3,0xff849d]];
-const piers=[[-866,395,-.41],[-46,-350,1.84]];
+const piers=[[-866,395,-.41],[-46,-350,1.84]].map(mapPoint);
+const [promenadeWest,promenadeNorth]=mapPoint([-1650,-1600]);
+const [promenadeEast,promenadeSouth]=mapPoint([1040,1000]);
 
 function pierDisplays(root,p,bright=false){
   const mesh=p.instances(root,piers.length,bright);
@@ -88,20 +92,27 @@ function birthday(root,boats) {
     boat.drum(i%2?mint:gold,i*1.36,10.2,0,.24,.24,2.47);
     boat.ball(0xffcc31,i*1.36,11.85,0,.32,.62,.32);
   }
-  const cakeBoat=boat.mesh(root,-489,0,-41,true);cakeBoat.name='Birthday cake boat';
+  // Leave room for the full-size boat between Cake Island and the ferry lanes.
+  const cakeBoatZ=island.z-6;
+  const cakeBoat=boat.mesh(root,island.x-38,0,cakeBoatZ,true);cakeBoat.name='Birthday cake boat';
   const rings=new Ornament();
   for(const depth of [-2.35,2.35])for(const radius of [25,27.8])rings.part(new THREE.TorusGeometry(radius,.31,6,72),0xffffff,0,0,depth);
-  const wheel=rings.mesh(root,-850.65,31.29,520,true);wheel.rotation.y=-.39;
+  const [wheelX,wheelZ]=mapPoint([-850.65,520]);
+  const wheel=rings.mesh(root,wheelX,31.29,wheelZ,true);wheel.rotation.y=-.39;
+  wheel.scale.set(MAP_SCALE,1,MAP_SCALE);
   wheel.material=wheel.material.clone();
   const colors=[0xff438c,gold,0x39afff].map(c=>new THREE.Color(c));
   const boxes=presents().instances(root,8);
-  for(let i=0;i<8;i++)place(boxes,i,-850+(i<4?-1:1)*(7+(i%4)*4),0,506+(i%3)*1.5,1.9+i%3,i);
+  for(let i=0;i<8;i++){
+    const [x,z]=mapPoint([-850+(i<4?-1:1)*(7+(i%4)*4),506+(i%3)*1.5]);
+    place(boxes,i,x,0,z,1.9+i%3,i);
+  }
   const hangings=decorateFerries(boats,true);
   return {update(t){
     const n=Math.floor(t*.75);
     wheel.material.color.copy(colors[n%3]).lerp(colors[(n+1)%3],t*.75-n);
     cakeBoat.position.y=.22*Math.sin(t*1.34);cakeBoat.rotation.z=.022*Math.sin(t*.97);
-    cakeBoat.position.z=-41+4*Math.sin(t*.15);
+    cakeBoat.position.z=cakeBoatZ+4*Math.sin(t*.15);
   },dispose:hangings.dispose};
 }
 
@@ -157,13 +168,15 @@ function christmas(root) {
   const trees=p.instances(root,2),garlands=lights.instances(root,2,true);
   trees.name='Waterfront Christmas trees';
   const gifts=presents().instances(root,48);
-  for(const [index,{x,z}] of [tree,{x:-850,z:478}].entries()){
+  const giftRadius=11*MAP_SCALE;
+  for(const [index,{x,z}] of [tree,mapPosition(-850,478)].entries()){
     place(trees,index,x,0,z);place(garlands,index,x,0,z);
-    for(let i=0;i<24;i++)place(gifts,index*24+i,x+11*Math.cos(i*TAU/24),i%2?2:0,z+11*Math.sin(i*TAU/24),i%2?1.7:2.6,i);
+    for(let i=0;i<24;i++)place(gifts,index*24+i,x+giftRadius*Math.cos(i*TAU/24),i%2?2:0,z+giftRadius*Math.sin(i*TAU/24),i%2?1.7:2.6,i);
   }
   // Trace the waterfront edges of the Cultural Centre and K11 MUSEA.
   const lightsOnWalls=new Ornament();
-  for(const [x,z,endX,endZ,height] of [[46.4,-354.5,88.1,-358.2,22],[445.1,-427,521.1,-430.9,26]]){
+  for(const [start,end,height] of [[[46.4,-354.5],[88.1,-358.2],22],[[445.1,-427],[521.1,-430.9],26]]){
+    const [x,z]=mapPoint(start), [endX,endZ]=mapPoint(end);
     const yaw=Math.atan2(z-endZ,endX-x);
     for(let i=0;i<=32;i++){
       const u=i/32,px=x+(endX-x)*u,pz=z+(endZ-z)*u+1;
@@ -216,7 +229,7 @@ function promenade(root,type) {
     p.ball(0xff692b,1.06,3.98,0,.62,.47,.42);p.drum(gold,1.68,3.98,0,.42,0,.53,5,-Math.PI/2);
     for(const s of [-1,1])p.ball(0x39161c,.77,4.08,s*.34,.082);
   }
-  const lights=layout.props.Lantern.filter(([x,z],i)=>x>-1650 && x<1040 && z<1000 && z>-1600 && (type!=='blossom'||i%3===0));
+  const lights=layout.props.Lantern.filter(([x,z],i)=>x>promenadeWest && x<promenadeEast && z<promenadeSouth && z>promenadeNorth && (type!=='blossom'||i%3===0));
   const mesh=p.instances(root,lights.length,!['blossom','easter'].includes(type));
   let lastX=Infinity,lastZ=Infinity;
   return ({x,z})=>{

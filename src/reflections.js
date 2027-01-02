@@ -11,16 +11,27 @@ export function skyline(blocks){
   const displays=[];
   // The otherwise unused alpha channel records a signed warm/cool intensity.
   // Each exported display contributes one indexed quad, regardless of batching.
-  function addDisplays({index,attributes:{position,normal,uv}}){
+  function addDisplays(geometry){
+    const {index,attributes:{position,normal,uv}}=geometry;
+    const aspect=new THREE.Float32BufferAttribute(new Float32Array(position.count),1);
+    const panel=new THREE.Float32BufferAttribute(new Float32Array(position.count*4),4);
     const point=new THREE.Vector3();
     for(let i=0;i<index.count;i+=6){
       const bounds=new THREE.Box3();
       for(let j=0;j<6;j++)bounds.expandByPoint(point.fromBufferAttribute(position,index.getX(i+j)));
       const center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(point);
       const first=index.getX(i),tile=Math.floor(uv.getX(first)*2)+2*Math.floor(uv.getY(first)*4);
-      displays.push({center,nx:normal.getX(first),nz:normal.getZ(first),width:Math.hypot(size.x,size.z),
+      const width=Math.hypot(size.x,size.z);
+      for(let j=0;j<6;j++){
+        const vertex=index.getX(i+j);
+        aspect.setX(vertex,width/size.y);
+        panel.setXYZW(vertex,center.x,center.y,center.z,size.y);
+      }
+      displays.push({center,nx:normal.getX(first),nz:normal.getZ(first),width,
         strength:Math.min(1,.36+size.y*.013)*([1,2,4,6].includes(tile)?1:-1)});
     }
+    geometry.setAttribute('displayAspect',aspect);
+    geometry.setAttribute('displayPanel',panel);
   }
   const roofs=[];
   for(const [height,poly] of blocks){

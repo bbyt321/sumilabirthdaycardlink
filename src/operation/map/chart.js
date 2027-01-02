@@ -4,17 +4,20 @@ import {
   Navigation, PartyPopper, Plus, Puzzle, Shield, Store, Sun, Waves, X
 } from 'lucide';
 import {district, isWater, passable} from '../../districts.js';
+import {MAP_SCALE, mapPoint} from '../../map-scale.js';
 import {venues} from '../../inventory.js';
 import {eggs} from '../../activities.js';
 import {streetIndex} from './geometry.js';
 import {createTiles} from './tiles.js';
 import {createRouter} from './routes.js';
-import {distance, mapPoint, projection, withinMap} from './projection.js';
+import {distance, projection, withinMap, worldPoint} from './projection.js';
 import {displayLocations, filters, filterNames, liveMarkers, legend, mapText, playerPoint} from './markers.js';
 import {drawRim, drawScene, symbol} from './draw.js';
 import {bindGestures} from './gestures.js';
 
 const charts = new WeakMap();
+const harbourCenter = mapPoint([-350, 0]);
+const [chartWidth, chartHeight] = mapPoint([2320, 1490]);
 const weather = {clear: [Sun, 'Clear'], cloud: [Cloud, 'Cloudy'], rain: [CloudRain, 'Rain'],
   storm: [CloudLightning, 'Thunderstorm'], fog: [CloudFog, 'Fog']};
 
@@ -86,7 +89,7 @@ export function bindChart(game, layout) {
   title.append(icon(Waves));
   const heading = element('strong', '', title);
   const tools = element('div', 'map-tools', stage);
-  const center = button(tools, 'map-center', LocateFixed, () => gestures.set(playerPoint(game), Math.max(.45, gestures.view.scale)));
+  const center = button(tools, 'map-center', LocateFixed, () => gestures.set(playerPoint(game), Math.max(.45 / MAP_SCALE, gestures.view.scale)));
   const zoomIn = button(tools, 'map-zoom-in', Plus, () => gestures.zoom(1.65));
   const zoomOut = button(tools, 'map-zoom-out', Minus, () => gestures.zoom(1 / 1.65));
   const scale = element('span', 'map-scale', stage);
@@ -182,7 +185,7 @@ export function bindChart(game, layout) {
   }
 
   function updateNavigation(origin) {
-    const target = mapPoint(state.operation.waypoint);
+    const target = worldPoint(state.operation.waypoint);
     if (!target || !withinMap(target, district.bounds)) { navigation = null; return; }
     const ride = game.player.userData.mounted;
     const mode = ride ? ride.userData.isBoat ? 'boat' : 'car' : 'foot';
@@ -233,7 +236,7 @@ export function bindChart(game, layout) {
     if (!panel.classList.contains('hidden')) return redraw();
     if (game.buildings.room) return;
     const far = game.player.userData.mounted || isWater(...origin);
-    const view = projection(220, 220, origin, far ? .235 : .68, north ? 0 : game.cameraYaw);
+    const view = projection(220, 220, origin, (far ? .235 : .68) / MAP_SCALE, north ? 0 : game.cameraYaw);
     minimapContext.setTransform(1, 0, 0, 1, 0, 0);
     const scene = data();
     drawScene(minimapContext, view, game, scene, true);
@@ -312,9 +315,8 @@ export function bindChart(game, layout) {
     showSide(showVenues);
     game.toggleModal('travel-menu', true);
     const origin = playerPoint(game);
-    const central = Math.abs(origin[0] + 350) < 1000 && Math.abs(origin[1]) < 660;
-    const focus = central ? [-350, 0] : origin;
-    gestures.set(focus, Math.min(canvas.clientWidth / 2320, canvas.clientHeight / 1490));
+    const central = Math.abs(origin[0] - harbourCenter[0]) < 1000 * MAP_SCALE && Math.abs(origin[1]) < 660 * MAP_SCALE;
+    gestures.set(central ? harbourCenter : origin, Math.min(canvas.clientWidth / chartWidth, canvas.clientHeight / chartHeight));
     canvas.focus({preventScroll: true});
   };
   minimap.onclick = () => game.openMap();
@@ -323,7 +325,7 @@ export function bindChart(game, layout) {
     event.preventDefault();event.stopPropagation();game.openMap();
   };
   game.radarPing = (kind, origin) => {
-    const point = mapPoint(origin);
+    const point = worldPoint(origin);
     if (!point || !['bark','siren','splash','car','firework'].includes(kind)) return;
     if (kind !== 'firework' && distance(point, playerPoint(game)) > 320) return;
     if (pings.length >= 12) pings.shift();

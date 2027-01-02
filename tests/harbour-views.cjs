@@ -2,9 +2,10 @@
 const {chromium}=require('playwright');
 const {writeFileSync,mkdirSync}=require('node:fs');
 const assert=require('node:assert/strict');
-const stops=require('../assets/models/layout.json').points.travel;
 
 async function run(){
+  const {layout}=await import('../src/layout.js');
+  const stops=layout.points.travel;
   const vite=await import('vite');
   const server=await vite.createServer({server:{host:'127.0.0.1',port:5294,watch:null,hmr:false}});
   await server.listen();

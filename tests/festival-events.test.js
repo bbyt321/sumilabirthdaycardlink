@@ -4,7 +4,7 @@ import {registerHooks} from 'node:module';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import {calendar,hkt,peaks,localInstant,DAY,previewTime,FESTIVALS} from '../src/calendar.js';
-import {displayMessage,facadeShow} from '../src/illumination.js';
+import {displayMessage,facadeShow,screenProgram} from '../src/illumination.js';
 import {scheduledShow,fireworkCues,showFrame,harbourFireworks} from '../src/operation/events/schedule.js';
 import {harbourSparks} from '../src/operation/events/fireworks.js';
 
@@ -22,7 +22,8 @@ const {island}=await import('../src/scenery.js');
 hooks.deregister();
 const ctx={createLinearGradient:()=>({addColorStop(){}}),fillRect(){},strokeRect(){},clearRect(){},fillText(){},
   save(){},restore(){},beginPath(){},closePath(){},ellipse(){},arc(){},stroke(){},fill(){},translate(){},
-  lineTo(){},moveTo(){},bezierCurveTo(){},quadraticCurveTo(){}};
+  scale(){},rotate(){},lineTo(){},moveTo(){},bezierCurveTo(){},quadraticCurveTo(){}};
+globalThis.Path2D=class {constructor(data){assert.match(data,/^M/);}};
 globalThis.document={createElement:()=>({getContext:()=>ctx}),body:{classList:{contains:()=>false}}};
 globalThis.Image=class {async decode(){}};
 const fetchMap=globalThis.fetch;
@@ -56,6 +57,42 @@ function fixture(t){
   function advance(seconds){now+=Math.round(seconds*1000);g.time+=seconds;f.update(seconds);}
   return {f,g,messages,events,advance};
 }
+
+test('neighbouring screens rotate on the clock and cache the artwork between changes',()=>{
+  const lights=facadeShow(new THREE.Scene(),{});
+  const ordinary=(second,hour=11,language='en')=>({...calendar(hkt(2027,6,22,hour,32,second)),language});
+  for(const language of ['en','zh-Hant'])for(const hour of [11,21]){
+    const order=['junk','clock','ferry',hour===11?'sea':'lights'];
+    for(const [index,theme] of order.entries()){
+      const now=ordinary(index*15,hour,language);
+      const {primary,secondary,zh,event}=screenProgram(now);
+      assert.equal(displayMessage(now),null);assert(!event);
+      assert.equal(zh,language==='zh-Hant');assert.equal(primary.theme,theme);
+      assert.equal(secondary.theme,order[(index+1)%4]);
+      if(theme==='clock')assert.equal(primary.title,`${hour}:32`);
+      const version=lights.texture.version;
+      lights.message(now);lights.message(ordinary(index*15+14,hour,language));
+      assert.equal(lights.texture.version,version+1);
+    }
+  }
+  assert.equal(screenProgram(ordinary(15,3)).primary.title,'03:32');
+  assert.equal(screenProgram(ordinary(15,11,'zh-Hant')).primary.detail,'維多利亞港');
+});
+
+test('countdowns, the rooftop signal and the finale take over both channels in both languages',()=>{
+  const lights=facadeShow(new THREE.Scene(),{});
+  for(const language of ['en','zh-Hant']){
+    const birthday={...calendar(hkt(2027,1,12,10,42,26)),language};
+    const yearEnd={...calendar(hkt(2027,12,31,23,59,50)),language};
+    for(const [state,title] of [[birthday,'03:13:17:34'],[yearEnd,'10'],[{...yearEnd,signal:true},'SUMILA'],
+      [{...yearEnd,signal:true,finale:true},language==='en'?'HAPPY BIRTHDAY SUMILA':'Sumila 生日快樂']]){
+      const {primary,secondary,event}=screenProgram(state);
+      assert.equal(primary.title,title);assert(event);assert.deepEqual(primary,secondary);
+      lights.message(state);
+    }
+    lights.message({...calendar(hkt(2028,1,1)),language});
+  }
+});
 
 test('preview switches use normalized local time, bracket state once and clear the display on return',t=>{
   const {f,g,events,messages,advance}=fixture(t);
@@ -120,6 +157,7 @@ test('all seasons create disposable scenery, reuse one texture and respect langu
     if(props[name])assert(g.scene.getObjectByName(props[name]),name);
     if(name==='nye')assert(g.boats.every(b=>b.children.length===1));
     const en=displayMessage(messages.at(-1));
+    lights.message(messages.at(-1));
     g.state.operation.language='zh-Hant';advance(.1);
     const zh=displayMessage(messages.at(-1));
     if(en.timer){assert.equal(zh.title,en.title);assert.notEqual(zh.detail,en.detail);}

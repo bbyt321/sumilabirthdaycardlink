@@ -6,11 +6,13 @@ import islandUrl from '../assets/models/hk_island_landmarks.glb?url';
 import kowloonUrl from '../assets/models/kowloon_landmarks.glb?url';
 import kitUrl from '../assets/models/street_kit.glb?url';
 import noiseUrl from '../assets/models/ripples.webp?url';
-import layout from '../assets/models/layout.json';
+import {layout} from './layout.js';
+import {MAP_SCALE} from './map-scale.js';
 import { atmosphere } from './weather.js';
 import {actorPaint,finishPaint,loadDetails} from './finishes.js';
 import {reflectionShader} from './reflections.js';
 import {facadeShow} from './illumination.js';
+import {screenShader} from './screen-art.js';
 import {district} from './districts.js';
 
 export {layout};
@@ -67,61 +69,38 @@ export async function loadHarbour(scene) {
         };
       }
       if (key==='media') {
-        // Keep the original artwork in display colour space, with a softer
-        // extinction curve for emissive surfaces than the surrounding facades.
-        const screen=new THREE.MeshBasicMaterial({name:original.name,map:original.map,
+        // Blender UVs identify the original display tile. All 28 surfaces now
+        // share one live texture, including the displays seen from home.
+        const screen=new THREE.MeshBasicMaterial({name:original.name,map:lights.texture,
           toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+        const ledHeight={value:0};
+        screen.onBeforeRender=renderer=>{ledHeight.value=renderer.domElement.height;};
         screen.onBeforeCompile=s=>{
           s.uniforms.ledTime=clock;
           s.uniforms.ledPower=ledPower;
-          Object.assign(s.uniforms,lights.uniforms);
-          s.vertexShader='varying vec3 wallPosition;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n wallPosition=position;');
-          s.fragmentShader='varying vec3 wallPosition; uniform sampler2D festivalMap; uniform float ledTime,ledPower,festivalMode,festivalScroll;\n'+s.fragmentShader.replace('#include <map_fragment>', `
+          s.uniforms.ledHeight=ledHeight;
+          // All four vertices use the same projected panel size, so zooming
+          // switches the entire sign at once without overlaying two messages.
+          s.vertexShader=`attribute float displayAspect; attribute vec4 displayPanel;
+            uniform float ledHeight; varying vec2 wallLayout;\n`+s.vertexShader.replace('#include <begin_vertex>',`
+            #include <begin_vertex>
+            vec3 centerEye=(modelViewMatrix*vec4(displayPanel.xyz,1.)).xyz;
+            float h=displayPanel.w*projectionMatrix[1][1]*.5*ledHeight/max(.01,-centerEye.z);
+            float w=h*displayAspect*abs(dot(normalize(normalMatrix*normal),normalize(centerEye)));
+            float span=displayAspect<.5?min(w*5.,h):min(w,h*(displayAspect>2.6?3.7:1.5));
+            wallLayout=vec2(displayAspect,step(84.,span));
+          `);
+          s.fragmentShader=screenShader+'varying vec2 wallLayout; uniform float ledTime,ledPower;\n'+s.fragmentShader.replace('#include <map_fragment>', `
             vec2 tile=floor(vMapUv*vec2(2.,4.));
             vec2 p=(fract(vMapUv*vec2(2.,4.))*vec2(768.,384.)-16.)/vec2(736.,352.);
+            vec3 ink=screenInk(map,p,tile.x,wallLayout.x,wallLayout.y>.5);
             float t=ledTime*.13+dot(tile,vec2(.38,.67));
             float footprint=fwidth(p.y);
-            float farView=smoothstep(.019,.085,footprint);
-            vec3 ink=texture2D(map,vMapUv,-.72*farView).rgb;
             float stripe=abs(fract(p.x*.6+p.y*.16-t)-.5);
             float sweep=1.-smoothstep(.01,.13,stripe);
-            float closeUp=1.-smoothstep(.002,.007,footprint);
-            float lines=1.-closeUp*.25*step(.74,fract(p.y*148.));
-            bool tower=tile.x==1. && tile.y==3.;
-            bool museum=tile.x==0. && tile.y==0.;
-            bool east=wallPosition.x>690. && wallPosition.z< -720.;
-            bool island=wallPosition.z>0.;
-            if(festivalMode==4.){
-              vec2 uv=tower?vec2(1.-p.y,1.-p.x):vec2(p.x,1.-p.y);
-              ink=texture2D(festivalMap,clamp(uv,.001,.999)).rgb;
-            }else if((festivalMode==3. && east) || ((tower||museum) && festivalMode>0. && festivalMode<3.)){
-              vec2 uv=vec2(p.x,1.-p.y);
-              if(tower && festivalMode==1.)uv=vec2(1.-p.y,1.-p.x);
-              if(tower && festivalMode==2.)uv.y=fract(uv.y*5.);
-              if(festivalMode==1.)uv.x=fract(uv.x*.58+festivalScroll);
-              ink=texture2D(festivalMap,uv).rgb;
-              if(festivalMode==2.)ink*=1.1+.38*sin(ledTime*6.283);
-            }else if(tower) {
-              // Resolve individual strips nearby, then integrate their coverage
-              // once several LED rows fit into a pixel. Keep gaps between waves.
-              float phase=t+(island?.37:wallPosition.x>0.?.73:0.);
-              float wave=p.y+.12*sin(6.28*(p.x*.45+phase))-.5-.21*sin(phase*3.);
-              float band=1.-smoothstep(.035,.19,abs(wave));
-              float edge=1.-smoothstep(.018,.065,abs(abs(wave)-.265));
-              float rows=1.-smoothstep(.003,.010,footprint);
-              if(max(band,edge)<.09 || fract(p.y*88.)>1.-.42*rows)discard;
-              vec3 cool=island?vec3(.01,.95,.62):vec3(.025,.43,1.);
-              vec3 warm=island?vec3(.07,.18,1.):vec3(1.,.012,.34);
-              ink=mix(cool,warm,smoothstep(-.09,.09,wave))*band+edge*mix(cool,vec3(1.,.74,.26),step(0.,wave));
-              ink*=.78+.22*rows;
-            }else{
-              // Restore chroma lost to texture filtering in 5-15 pixel signs.
-              vec3 accent=tile.x==0.?vec3(1.,.13,.014):vec3(.008,.64,1.);
-              if(museum)accent=vec3(.74,.015,.45);
-              vec3 vivid=max(ink*1.42-vec3(dot(ink,vec3(.14,.22,.06))),vec3(0.));
-              ink=mix(ink,vivid+accent*(.15+.22*sweep),farView);
-            }
-            diffuseColor.rgb=ink*ledPower*lines*(1.+.42*sweep)+.018*sweep;
+            float closeUp=1.-smoothstep(.0015,.003,footprint);
+            float lines=1.-closeUp*.11*step(.74,fract(p.y*148.));
+            diffuseColor.rgb=ink*ledPower*lines*(1.+.16*sweep);
           `).replace('#include <fog_fragment>',`
             float haze=smoothstep(500.,4100.,vFogDepth);
             gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,.24*haze+ .76*smoothstep(2700.,3650.,vFogDepth));
@@ -143,6 +122,9 @@ export async function loadHarbour(scene) {
   // The islands are batched independently so the shore behind the camera can be culled.
   for (const bank of [island,kowloon]) {
     const batches = new Map();
+    // Bake the horizontal transform into the existing world-space vertices so
+    // culling, reflections, street masks and the map all see the same geometry.
+    bank.scene.scale.set(MAP_SCALE,1,MAP_SCALE);
     bank.scene.updateMatrixWorld();
     bank.scene.traverse(child => {
       if (!child.isMesh) return;
@@ -185,7 +167,7 @@ export async function loadHarbour(scene) {
     const name=obj.name.slice(4);
     const list=layout.props[name]||[];
     const matrix = new THREE.Matrix4();
-    const transforms=list.map(([x,z,a,s])=>matrix.makeRotationY(a).scale(new THREE.Vector3(s,s,s)).setPosition(x,groundAt(x,z),z).clone());
+    const transforms=list.map(([x,z,a,s])=>matrix.makeRotationY(a).scale(new THREE.Vector3(s*MAP_SCALE,s,s*MAP_SCALE)).setPosition(x,groundAt(x,z),z).clone());
     obj.traverse(src=>{
       if (!src.isMesh) return;
       const base=material(src.material);
@@ -229,12 +211,12 @@ export async function loadHarbour(scene) {
       updateStreets(x,z);
       for(const {mesh,box,tall} of chunks){
         const dx=Math.max(0,box.min.x-x,x-box.max.x),dz=Math.max(0,box.min.z-z,z-box.max.z);
-        const reach=(tall?3660:1390)*(high?1.15:1);
+        const reach=(tall?3660:1390)*MAP_SCALE*(high?1.15:1);
         mesh.visible=dx*dx+dz*dz<reach*reach;
         mesh.castShadow=dx*dx+dz*dz<3600;
       }
       for (const {mesh,list,transforms,name} of props) {
-        const radius=(name==='Palm'?145:name==='Garden'?55:name==='Buoy'?650:92)*(high?1.4:1);
+        const radius=(name==='Palm'?145:name==='Garden'?55:name==='Buoy'?650:92)*MAP_SCALE*(high?1.4:1);
         let n=0;
         for (let i=0;i<list.length;i++) {
           if ((list[i][0]-x)**2+(list[i][1]-z)**2 < radius*radius) mesh.setMatrixAt(n++,transforms[i]);

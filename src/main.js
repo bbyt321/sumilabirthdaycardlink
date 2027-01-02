@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GAME_CONFIG } from '../config.js';
+import { MAP_SCALE, mapPoint, mapStop } from './map-scale.js';
 import { InputManager } from './input.js';
 import { FollowCamera, views, clampPitch } from './camera.js';
 import { loadHarbour, passable, stopCamera, isWater, layout, groundAt, district } from './harbour.js';
@@ -595,7 +596,7 @@ class HarbourGame {
       { key: 'ferry', title: 'Star Ferry Heist', description: 'Reach Tsim Sha Tsui by water or boat.', position: point(places.ferry) },
       { key: 'cake', title: 'Central Cake Rescue', description: 'Grab the glowing cake topper at Central.', position: point(places.cake) },
       { key: 'rally', title: 'Avenue of Stars Bork Rally', description: 'Bork at five harbour lanterns.', position: point(places.rally[0]) },
-      { key: 'gifts', title: 'Harbour Gift Hunt', description: 'Collect the wrapped birthday gifts.', position: point(GAME_CONFIG.gifts[0].at) }
+      { key: 'gifts', title: 'Harbour Gift Hunt', description: 'Collect the wrapped birthday gifts.', position: point(mapPoint(GAME_CONFIG.gifts[0].at)) }
     ];
   }
 
@@ -652,7 +653,7 @@ class HarbourGame {
     this.setLoadProgress(59, 'Charting Kappa patrol routes');
     const extraPatrols=[['land',-853,399],['land',-888,390],['land',-1180,-1172],['land',-1027,-1203],
       ['land',401,635],['land',3070,-351],['land',4417,-1774],['sea',-475,-46],['sea',-841,289],['sea',-1300,-920]];
-    [...places.patrols,...extraPatrols].forEach(([role,x,z]) => {
+    [...places.patrols,...extraPatrols.map(mapStop)].forEach(([role,x,z]) => {
       const kappa = createKappa({ x, z }, role);
       this.kappas.push(kappa);
       this.scene.add(kappa);
@@ -725,7 +726,7 @@ class HarbourGame {
       createMarker(this.missionData[0].position, 'Tsim Sha Tsui'),
       createMarker(this.missionData[1].position, 'Central'),
       ...places.rally.map((p,index)=>createMarker(point(p),`BORK ${index+1}`,0x83e5d4,.85)),
-      ...GAME_CONFIG.gifts.map(({at},i)=>createGift(point(at),i))
+      ...GAME_CONFIG.gifts.map(({at},i)=>createGift(point(mapPoint(at)),i))
     ];
     missionMarkers.forEach((marker) => {
       this.markers.push(marker);
@@ -1054,7 +1055,7 @@ class HarbourGame {
 
   recover(){
     const distance=stop=>Math.hypot(this.player.position.x-stop[1],this.player.position.z-stop[2]);
-    const stops=[...places.travel,['Central Pier',-908,390,-.62]];
+    const stops=[...places.travel,mapStop(['Central Pier',-908,390,-.62])];
     const nearest=stops.sort((a,b)=>distance(a)-distance(b))[0];
     this.resetPlayerAtPier(nearest);this.input.reset();this.saveState();this.updateHud();
   }
@@ -1225,8 +1226,8 @@ class HarbourGame {
         boat.rotation.y=Math.atan2(a.y-b.y,b.x-a.x);
       } else {
         const phase=this.time*.017-1.12;
-        boat.position.x=-454+Math.sin(phase)*318;
-        boat.position.z=97+Math.cos(phase)*139;
+        boat.position.x=(-454+Math.sin(phase)*318)*MAP_SCALE;
+        boat.position.z=(97+Math.cos(phase)*139)*MAP_SCALE;
         boat.rotation.y=Math.atan2(139*Math.sin(phase),318*Math.cos(phase));
       }
       boat.position.y = -1.1+Math.sin(this.time * 1.4 + index) * 0.083;
