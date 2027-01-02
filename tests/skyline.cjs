@@ -61,7 +61,7 @@ async function run(){
       console.log(name,metrics);
       writeFileSync(`blender_renders/${name}.png`,Buffer.from(image,'base64'));
       assert.deepEqual(errors,[]);
-      assert.equal(metrics.walls,14);
+      assert.equal(metrics.walls,28);
       assert(metrics.changed>(name==='mplus'?9000:50)&&metrics.calls<100,name);
     }
   }finally{await browser.close();await server.close();}

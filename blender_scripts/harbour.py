@@ -175,7 +175,23 @@ def block(x,z,w,d,h):
 def tower(m,x,z,w,d,h,style):
     tint = R.choice(['b9b4a3','889da4','f2d0b3','b6cacc','829cb3','8f7468','c0bdb1','8b9b9d'])
     cut = 2.5 if style in ('IFC','ICC','Center') else R.choice([0,0,1.6])
-    block(x,z,w,d,h)
+    if style=='Plaza':
+        # Triangular curtain wall, gold ribs and the four illuminated clock bands.
+        ring=[(-30,16),(30,16),(0,-35)]
+        for i,(a,b) in enumerate(ring):
+            c,e=ring[i-1]
+            m.wall((c,0,e),(a,0,b),(a,h,b),(c,h,e),'89acc1')
+            m.face([(c,h,e),(a,h,b),(0,340,0)],'c28c51','glow')
+            m.beam((a,h,b),(0,340,0),1.02,'ffdfa0',4,'glow')
+            for j in range(8):
+                u,v=(a+(c-a)*j/8)*1.015,(b+(e-b)*j/8)*1.015
+                m.beam((u,0,v),(u,h,v),.54,'e7b875',4,'glow' if j==0 else 'paint')
+            for y in [42,155,274,h]:
+                m.beam((a,y,b),(c,y,e),1.24,'ffe4a6',4,'glow')
+        for i,col in enumerate(('ff8353','37d6ec','ffe4ad','ff516a')):
+            m.beam((0,340+i*6,0),(0,346+i*6,0),2.5-i*.3,col,8,'glow')
+        m.beam((0,364,0),(0,374,0),.82,cream,5,'glow')
+        return
     m.prism(x,0,z,w,5,d,charcoal,cut)
     m.prism(x,4,z,w+.8,.9,d+.8,tint,cut)
     if style == 'Bank':
@@ -188,8 +204,10 @@ def tower(m,x,z,w,d,h,style):
             for k in range(4):
                 left = x+a*w/4 + (-1)**k*w/4
                 right = x+a*w/4 - (-1)**k*w/4
-                m.beam((left,5+(ht-5)*k/4,z+b*(d/2+.12)),(right,5+(ht-5)*(k+1)/4,z+b*(d/2+.12)),.45,'d2f0ff',4,'glow')
-        for k in [0,4]: m.beam((x+4+k,h,z-7),(x+4+k,h+17-k,z-7),.38,steel)
+                m.beam((left,5+(ht-5)*k/4,z+b*(d/2+.12)),(right,5+(ht-5)*(k+1)/4,z+b*(d/2+.12)),1.05,'d2f0ff',4,'glow')
+                m.beam((x+a*(w/2+.12),5+(ht-5)*k/4,z+b*d/4+(-1)**k*d/4),
+                       (x+a*(w/2+.12),5+(ht-5)*(k+1)/4,z+b*d/4-(-1)**k*d/4),1.05,'d2f0ff',4,'glow')
+        for k in [0,6]: m.beam((x+4+k,h,z-7),(x+4+k,367-k,z-7),.85,steel,6,'glow')
         return
     m.prism(x,5,z,w-.45,h-5,d-.45,tint,cut,.96 if style=='ICC' else 1,'glass',R.uniform(.8,1.55))
     if style in ('IFC','Center','ICC'):
@@ -198,8 +216,10 @@ def tower(m,x,z,w,d,h,style):
                 off = j*w*.074
                 crown = (10-abs(j)*1.5) if style=='IFC' else 1
                 m.prism(x+off,4,z+side*d/2,.52,h-4+crown,.8,steel)
+                if style=='IFC':
+                    m.prism(x+off,h-29,z+side*(d/2+.28),1.26,29+crown,.52,'90edff',mat='glow')
         for k in range(1,4):
-            m.prism(x,h*k/4,z,w+.32,1,d+.32,steel,cut)
+            m.prism(x,h*k/4,z,w+.32,1.5,d+.32,steel,cut,mat='glow')
         m.prism(x,h,z,w*.92,7,d*.9,'76dff8',cut,.87,'glow')
         if style=='Center': m.beam((x,h,z),(x,h+26,z),w*.45,steel,8,tip=.008)
         return
@@ -330,18 +350,28 @@ def ground(groups, land):
 # Water-facing edge starts in HK80 local coordinates, followed by width, height,
 # elevation above ground and artwork. Resolve by edge rather than OSM import order.
 MEDIA={
-    (713.4,-737.5): ('TST East West',73,34,11,1),
-    (793.4,-815.7): ('TST East East',74,32,8,2),
-    (445.1,-427): ('Victoria Dockside',59,25,8,5),
-    (-141,-485): ('Star House',68,28,22,3),
-    (-469.6,-491.4): ('Ocean Terminal',45,16,5,6),
-    (-1058.6,698.5): ('Central',41,20,58,5),
-    (-737.7,981): ('Admiralty',43,21,164,4),
-    (-576.9,905.9): ('Tamar',34,17,90,1),
-    (257.5,941.7): ('Wan Chai West',36,19,99,2),
-    (591,1084.7): ('Wan Chai East',52,27,142,5),
-    (735.4,1052.6): ('Harbour Road',41,21,184,6),
-    (1485,856.8): ('Causeway Bay',35,20,83,4),
+    (713.4,-737.5): ('TST East West',74,37,8,1),
+    (793.4,-815.7): ('TST East East',75,36,9,2),
+    (445.1,-427): ('Victoria Dockside',73,29,6,5),
+    (513.3,-434.6): ('Dockside East',70,34,56,4),
+    (262.4,-543.2): ('Salisbury',89,39,16,6),
+    (-141,-485): ('Star House',87,40,13,3),
+    (-469.6,-491.4): ('Ocean Terminal',128,18,4,6),
+    (-33.9,-652.4): ('Canton Road',36,26,129,4),
+    (377.4,-638): ('TST South',38,27,147,1),
+    (576.3,-508.4): ('Dockside tower',29,158,96,7),
+    (-1086.9,773.8): ('Central',48,31,143,5),
+    (-737.7,981): ('Admiralty',44,31,169,4),
+    (-576.9,905.9): ('Tamar',36,25,85,1),
+    (-439.6,1015.4): ('Tamar East',95,46,73,2),
+    (257.5,941.7): ('Wan Chai West',37,26,100,2),
+    (376.3,932): ('Convention Plaza',35,27,119,3),
+    (591,1084.7): ('Wan Chai East',54,31,145,5),
+    (735.4,1052.6): ('Harbour Road',42,30,181,6),
+    (1301.2,928.6): ('Causeway Bay',43,30,110,4),
+    (1441.8,1109.3): ('Causeway Bay East',66,37,155,1),
+    (-1716.8,355.2): ('Sheung Wan',59,33,61,4),
+    (-1922.6,201.3): ('Western',48,31,113,2),
 }
 
 
@@ -350,10 +380,10 @@ def skyline(groups):
     mounted=set()
     variation=random.Random(4228)
     museum=polygon(db['blocks'][int(next(i for i,n in db['custom'].items() if n=='M+'))][1]).buffer(.3)
-    specials={'Two International Finance Centre':('IFC',59,58,405.8),
-              'International Commerce Centre':('ICC',70,70,477),
-              'Bank of China Tower':('Bank',49,49,350), 'The Center':('Center',51,51,320),
-              'Central Plaza':('Center',47,43,348)}
+    specials={'Two International Finance Centre':('IFC',53,53,405.8,.55),
+              'International Commerce Centre':('ICC',54,54,477,.735),
+              'Bank of China Tower':('Bank',53,53,305,.277), 'The Center':('Center',51,51,320,.57),
+              'Central Plaza':('Plaza',60,51,309,-.076)}
     for i,(height,p) in enumerate(db['blocks']):
         name=db['custom'].get(str(i))
         if name in ('New Wing','Tsim Sha Tsui Clock Tower','Hong Kong Cultural Centre'): continue
@@ -365,13 +395,13 @@ def skyline(groups):
             continue
         if name in specials:
             x,z,_=db['landmarks'][name]
-            style,w,d,h=specials[name]
-            m=Batch(name)
-            tower(m,x,z,w,d,h,style)
+            style,w,d,h,angle=specials[name]
+            m=Batch(name,(x,z),angle)
+            tower(m,0,0,w,d,h,style)
             m.finish(groups[side])
-            if style=='ICC':
-                show=Batch('ICC light show',(x,z))
-                show.display(62,345,102,d/2+.18,7)
+            for face in {'ICC':[0,-pi/2,pi/2],'IFC':[pi,pi/2]}.get(style,[]):
+                show=Batch(style+' light show',(x,z),angle+face)
+                show.display(w-7,345 if style=='ICC' else 230,102 if style=='ICC' else 132,d/2+.18,7)
                 show.finish(groups[side])
             continue
         if name=='M+':
@@ -393,7 +423,9 @@ def skyline(groups):
             label,w,h,y,art=MEDIA[a]
             u,v=coords[(j+1)%len(coords)]
             dx,dz=u-a[0],v-a[1]
-            assert hypot(dx,dz)>w+1 and y+h+.55<height and dx*side<0, label
+            # Adjacent podiums and towers can share a corner.
+            if hypot(dx,dz)<=w+1 or y+h+.55>=height or dx*side>=0:continue
+            assert a not in mounted, label
             show=Batch('LED '+label,((u+a[0])/2,(v+a[1])/2),atan2(dz,dx))
             show.display(w,h,y+max(level(*p) for p in coords),0,art)
             show.finish(groups[side])
@@ -401,14 +433,25 @@ def skyline(groups):
             if use=='-':style=0
             # Use the same visibility range as landmark towers for display hosts.
             key=('High',floor(x/1600),floor(z/1600),side)
-        chunks.setdefault(key,[]).append((height,coords,style))
+        chunks.setdefault(key,[]).append((height,coords,style,None))
+    for parent,height,outline in db['roofParts']:
+        deck,base=db['blocks'][parent]
+        x,z=base[:2]
+        key=('High',floor(x/1600),floor(z/1600),1 if z>0 else -1)
+        coords=list(zip(outline[::2],outline[1::2]))
+        street=max(level(u,v) for u,v in zip(base[::2],base[1::2]))
+        chunks.setdefault(key,[]).append((height,coords,1 if db['uses'][parent]=='a' else 0,(street,deck)))
     assert len(mounted)==len(MEDIA), set(MEDIA)-mounted
-    print('Mounted',len(mounted)+2,'media walls')
+    print('Mounted',len(mounted)+6,'media walls')
     for key,items in sorted(chunks.items()):
         m=Batch('%s_%d_%d_%d'%key)
-        for h,coords,style in items:
-            bases=[level(x,z) for x,z in coords]
-            bottom,top=min(bases)-.35,max(bases)+h
+        for h,coords,style,podium in items:
+            if podium:
+                street,deck=podium
+                bottom,top=street+deck-.15,street+h
+            else:
+                bases=[level(x,z) for x,z in coords]
+                bottom,top=min(bases)-.35,max(bases)+h
             tint=variation.choice(['c2e3f4','ffebbc','afd0cb','dfe9f6','8db7dc','84c3c7','bbd0db','caa596']) if style==0 else variation.choice(['d3e1f2','f8e2d2','bbbbc4','cbdbdb','ffeadb','f1f4f8','d2c9c2','d7c1ae'])
             phase=variation.randrange(256)
             scale=variation.uniform(.88,1.15)
@@ -495,7 +538,7 @@ def waterfront(groups,land):
         ('land',-823,465),('land',440,697),('land',-35,-358),('land',332,-382),
         ('sea',-617,-23),('sea',-171,-264),('sea',508,541)]]
     stops['travel']=[[n,*snap(x,z),a] for n,x,z,a in [('Central',*stops['spawn'],-.62),('Tsim Sha Tsui',-68,-354,2.49),
-        ('Wan Chai',412,626,.6),('West Kowloon',-1154,-1184,2.91),('North Point',3070,-351,-.3),('Kai Tak',4432,-1800,2.89)]]
+        ('Wan Chai',412,626,-.09),('West Kowloon',-1154,-1184,2.91),('North Point',3070,-351,-.3),('Kai Tak',4432,-1800,2.89)]]
     for j,(x,z) in enumerate(stops['rally']):
         put('Lantern',x+2,z-2,0)
         m=Batch('Avenue star '+str(j))
@@ -504,7 +547,7 @@ def waterfront(groups,land):
             a,b=i*pi/5,(i+1)*pi/5
             m.face([(x,.025,z),(x+r*sin(a),.025,z+r*cos(a)),(x+t*sin(b),.025,z+t*cos(b))],gold)
         m.finish(groups[-1])
-    for x,z,ang,index in [(-886,379,.4,0),(-76,-364,0,1),(193,-365,0,7),(409,616,pi,6)]:
+    for x,z,ang,index in [(-886,379,.4,0),(-76,-364,0,1),(193,-365,0,7),(397,616,pi,6)]:
         m=Batch('Wayfinding '+str(index),(x,z),ang)
         for a in [-2.8,2.8]:m.prism(a,0,0,.13,3.1,.13,charcoal)
         m.prism(0,2.3,0,6.48,.84,.14,charcoal)
@@ -601,7 +644,7 @@ def generate():
     sc.unit_settings.system='METRIC'
     sc.unit_settings.scale_length=1
     sc['projection']='HK80 / EPSG:2326. X east, Y north. Origin 114.17 E 22.29 N.'
-    sc['credits']='Map data © OpenStreetMap contributors, ODbL 1.0. Terrain Mapzen, USGS.'
+    sc['credits']=db['credit']+'. Terrain Mapzen, USGS.'
     groups={name:new_collection(name) for name in ['hk_island_landmarks','kowloon_landmarks']}
     banks={1:groups['hk_island_landmarks'],-1:groups['kowloon_landmarks']}
     land=unary_union([polygon(p).buffer(0) for p in db['land']])

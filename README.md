@@ -2,7 +2,7 @@
 
 [Download Victoria Harbour Chaos for Android](https://bbyt321.github.io/sumilabirthdaycardlink/)
 
-An Android birthday sandbox around Victoria Harbour. The APK includes both Blender shores, characters, 14 waterfront displays, building textures, map data and the Meshopt decoder. The game uses Three.js inside Capacitor and saves progress on the phone. Gameplay works offline.
+An Android birthday sandbox around Victoria Harbour. The APK includes both Blender shores, characters, 28 waterfront display surfaces, building textures, map data and the Meshopt decoder. The game uses Three.js inside Capacitor and saves progress on the phone. Gameplay works offline.
 
 ## Build the APK
 
@@ -28,6 +28,8 @@ Open the new APK on the phone and choose **Update** to keep saves. On launch and
 ## Controls
 
 The default **Wide** camera sits above the right shoulder. Drag the right side of the screen to look around. Change **Pause → Harbour → Camera view** to **Extra wide** or **Classic** for a centered view. The game remembers your choice.
+
+For a closer view of the opposite shore, travel to Tsim Sha Tsui or Wan Chai and tap the camera icon. Drag to aim, then spread two fingers to zoom up to 8×. A mouse wheel also works. Tap once or press Escape to restore the gameplay camera.
 
 On a phone, tap the portrait beside the minimap to switch companions. The red bar is health and the mint bar is stamina or boost. **Ride** appears within seven metres of a vehicle and becomes **Exit** while riding. The wanted stars appear during a pursuit.
 
@@ -57,6 +59,8 @@ The Android opt-in schedules the next twelve months of festival reminders on the
 
 The 16.8 by 11.2 km map uses Hong Kong 1980 Grid coordinates with one unit per metre. The origin is 114.17 E, 22.29 N. The map covers the main harbour and surrounding districts. It has simplified shorelines, selected street and building outlines, estimated heights where data is missing, and a smoothed elevation grid. Street widths, roof shapes, interiors, multi-level junctions and decorative objects are artistic approximations. The game renders roads, grass, water, boat movements and companion poses at runtime.
 
+Building heights are derived in part from [Building, Lands Department, HKSAR Government](https://portal.csdi.gov.hk/csdi-webpage/dataset/landsd_rcd_1637211194312_35158). The 1.7.0 map matches 18,098 footprints to base and top elevations and adds 285 upper sections over podiums. The artwork and placement of the light shows are original interpretations.
+
 Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). The derived map database is included as `public/hk-map.json` and in the APK as `assets/public/hk-map.json`. Terrain from Mapzen, SRTM and GMTED2010 courtesy of the US Geological Survey. See the [asset generation notes](assets/models/README.md) for sources and Blender instructions.
 
 ## Local gameplay checks
@@ -69,6 +73,7 @@ node tests/festivals.cjs
 node tests/play.cjs --source
 node tests/play.cjs --source --buildings
 node tests/skyline.cjs
+node tests/harbour-views.cjs
 node tests/detail.cjs
 node tests/play.cjs docs/*.apk --quick
 node tests/play.cjs docs/*.apk --buildings
@@ -76,4 +81,4 @@ node tests/play.cjs docs/*.apk --updates
 node tests/download.cjs
 ```
 
-The source test simulates phone input and mission transitions. The skyline test checks the displays from eight angles. The APK tests render the bundled files in Chromium, optionally simulating the Android bridge and update endpoints. They cannot measure Android WebView frame rates. The download test checks screen layouts and compares the downloaded APK against its manifest. Screenshots go to `blender_renders/`.
+The source test simulates phone input and mission transitions. The skyline test checks the displays from eight angles. The harbour views test measures contrast from three travel stops at the normal 66° field of view during day, sunset and night, then exercises pinch zoom from both shores. The APK tests render the bundled files in Chromium, optionally simulating the Android bridge and update endpoints. They cannot measure Android WebView frame rates. The download test checks screen layouts and compares the downloaded APK against its manifest. Screenshots go to `blender_renders/`.

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 export const views = {
-  wide: { fov: 66, distance: 2.16, shoulder: .49, lift: .49 },
-  extra: { fov: 73, distance: 2.32, shoulder: .55, lift: .57 },
+  wide: { fov: 66, distance: 2.24, shoulder: .49, lift: .70 },
+  extra: { fov: 73, distance: 2.4, shoulder: .55, lift: .77 },
   classic: { fov: 56, distance: 1.7, shoulder: 0, lift: 0 }
 };
 
@@ -22,7 +22,10 @@ export class FollowCamera {
     const view = photo ? views.classic : views[game.state.cameraView];
     const distance = ride ? 7.7 : cameraDistance + (game.shark.visible ? .27 : 0);
     const scale = Math.min(1, cameraDistance / view.distance);
-    const lift = ride ? (view.lift ? .84 : 0) : view.lift * scale;
+    const zoom = photo ? game.photoZoom : 1;
+    // Raise the lens above promenade rails as the player zooms into the skyline.
+    const lift = (ride ? (view.lift ? .84 : 0) : view.lift * scale)
+      + 2.05 * THREE.MathUtils.smoothstep(zoom,1,2);
     const side = ride ? 0 : view.shoulder * scale;
     const target = this.anchor.copy(player.position);
     target.y += ride ? (ride.userData.isBoat ? 1.74 : 1.2) : (game.dog.visible ? .30 : .23);
@@ -33,11 +36,12 @@ export class FollowCamera {
     this.offset.x += (side - this.offset.x) * blend;
     this.offset.y += (lift - this.offset.y) * blend;
     this.offset.z += (distance - this.offset.z) * blend;
-    if (camera.fov !== view.fov) {
+    if (camera.fov !== view.fov || camera.zoom !== zoom) {
       camera.fov = view.fov;
+      camera.zoom = zoom;
       camera.updateProjectionMatrix();
     }
-    const pitch = cameraPitch + (view.lift ? 0 : Math.atan2(ride ? .64 : .135, distance));
+    const pitch = cameraPitch + (view.lift || photo ? 0 : Math.atan2(ride ? .64 : .135, distance));
     camera.rotation.set(-pitch, cameraYaw, 0, 'YXZ');
     const eye = camera.position.copy(this.offset).applyQuaternion(camera.quaternion).add(target);
     eye.y = Math.max(.22, eye.y);

@@ -14,6 +14,8 @@ Map processing also uses `osmium==4.2.0`, `pyproj==3.7.2`, `shapely==2.1.2` and 
 
 ## Geographic sources
 
+The roof import uses [Building, Lands Department, HKSAR Government](https://portal.csdi.gov.hk/csdi-webpage/dataset/landsd_rcd_1637211194312_35158) from the Common Spatial Data Infrastructure portal. The data is processed locally and the Government does not endorse this game. `roof_levels.py` caches the selected records under `blender_renders/`. The importer preserves explicit OSM heights and custom landmarks. For estimates, it requires an intersection over union above 60% and subtracts the base elevation from the roof elevation. It checks for supporting podiums and records smaller tower footprints separately in `roofParts` as `[parent index, height above street, outline]`. These share the original block's entrance. Unmatched footprints still use floor counts or estimates. The service changes over time, so compare the map and screen anchors when refreshing the data.
+
 The December 31, 2026 Hong Kong extract from Geofabrik is © OpenStreetMap contributors. The map database `public/hk-map.json` is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [OpenStreetMap copyright](https://www.openstreetmap.org/copyright). Elevation comes from Mapzen terrain tiles, with global GMTED2010 and SRTM data courtesy of USGS. Roads and building footprints use selected OSM ways. Simplification, inferred heights, manually detailed landmarks and an 80 m relief grid keep the scene suitable for a mobile renderer. Coordinates in the JSON use local east and south in metres relative to `origin` in EPSG:2326. Z increases toward the south in Three.js. Blender uses north-positive Y and up-positive Z.
 
 Only run this first block to recreate the geographic database. The source downloads are build inputs and are excluded from the game. If the dated extract has expired, a newer Hong Kong extract may change the layout and needs fresh gameplay checks.
@@ -23,6 +25,7 @@ mkdir -p blender_renders
 curl -fL https://download.geofabrik.de/asia/china/hong-kong/hong-kong-261231.osm.pbf -o blender_renders/hong-kong.osm.pbf
 curl -fL https://s3.amazonaws.com/elevation-tiles-prod/skadi/N22/N22E114.hgt.gz -o blender_renders/N22E114.hgt.gz
 ~/.local/share/vhc-blender/runtime/bin/python blender_scripts/extract_hk.py
+~/.local/share/vhc-blender/runtime/bin/python blender_scripts/roof_levels.py
 ~/.local/share/vhc-blender/runtime/bin/python blender_scripts/geography.py
 ```
 

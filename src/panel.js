@@ -7,6 +7,14 @@ const get=id=>document.getElementById(id);
 
 export function photoMode(game,enabled){
   document.body.classList.toggle('photo-mode',enabled);
+  game.photoZoom=1;
+  if(enabled){
+    game.previousPitch=game.cameraPitch;
+    if(!game.buildings.room && Math.abs(game.cameraPitch-.055)<.01)game.cameraPitch=-.068;
+  }else if(game.previousPitch!==undefined){
+    game.cameraPitch=game.previousPitch;
+    game.previousPitch=undefined;
+  }
   game.input.reset();
   for(const marker of game.markers)for(const child of marker.children)if(child.isSprite)child.visible=!enabled;
 }
@@ -90,11 +98,5 @@ export function bindFestivals(game){
   ]){
     const button=get(id);button.prepend(createElement(icon));button.onclick=()=>{resume();callback();};
   }
-  let start;
-  game.canvas.addEventListener('pointerdown',e=>{start=[e.clientX,e.clientY];});
-  game.canvas.addEventListener('pointerup',e=>{
-    if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<6&&document.body.classList.contains('photo-mode'))photoMode(game,false);
-    start=null;
-  });
   photoSlots();
 }

@@ -8,6 +8,20 @@ export function skyline(blocks){
   const texture=new THREE.DataTexture(pixels,width,1);
   texture.wrapS=THREE.RepeatWrapping;
   texture.magFilter=texture.minFilter=THREE.LinearFilter;
+  const displays=[];
+  // The otherwise unused alpha channel records a signed warm/cool intensity.
+  // Each exported display contributes one indexed quad, regardless of batching.
+  function addDisplays({index,attributes:{position,normal,uv}}){
+    const point=new THREE.Vector3();
+    for(let i=0;i<index.count;i+=6){
+      const bounds=new THREE.Box3();
+      for(let j=0;j<6;j++)bounds.expandByPoint(point.fromBufferAttribute(position,index.getX(i+j)));
+      const center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(point);
+      const first=index.getX(i),tile=Math.floor(uv.getX(first)*2)+2*Math.floor(uv.getY(first)*4);
+      displays.push({center,nx:normal.getX(first),nz:normal.getZ(first),width:Math.hypot(size.x,size.z),
+        strength:Math.min(1,.36+size.y*.013)*([1,2,4,6].includes(tile)?1:-1)});
+    }
+  }
   const roofs=[];
   for(const [height,poly] of blocks){
     if(height<15)continue;
@@ -28,7 +42,7 @@ export function skyline(blocks){
     for(let i=0;i<buildings.length;i+=4){
       const dx=buildings[i]-x,dz=buildings[i+1]-z,h=buildings[i+2];
       const dd=dx*dx+dz*dz;
-      if(dd>3400**2||dd<45**2||dd>h*h*3600)continue;
+      if(dd>3660**2||dd<45**2||dd>h*h*3600)continue;
       const distance=Math.sqrt(dd),mid=Math.atan2(dx,dz)*scale;
       const half=Math.max(.55,scale*buildings[i+3]/distance);
       const roof=Math.min(255,Math.round(h/distance*255));
@@ -38,12 +52,24 @@ export function skyline(blocks){
         pixels[k]=roof;
         pixels[k+1]=(i*37+151)%251;
         pixels[k+2]=Math.round(255/(1+distance*.0007));
-        pixels[k+3]=255;
+      }
+    }
+    for(let j=3;j<pixels.length;j+=4)pixels[j]=128;
+    for(const {center,nx,nz,width:w,strength} of displays){
+      const dx=center.x-x,dz=center.z-z,d=Math.hypot(dx,dz);
+      if(d<25||d>3000)continue;
+      const facing=-(nx*dx+nz*dz)/d;
+      if(facing<.1)continue;
+      const mid=Math.atan2(dx,dz)*scale,half=1.5+scale*w*facing*.64/d;
+      for(let j=Math.ceil(mid-half);j<=mid+half;j++){
+        const k=(j&(width-1))*4+3;
+        const glow=strength*(1-Math.abs(j-mid)/half)*facing*(1-d/3400);
+        if(Math.abs(glow)*127>Math.abs(pixels[k]-128))pixels[k]=128+Math.round(127*glow);
       }
     }
     texture.needsUpdate=true;
   }
-  return {texture,update};
+  return {texture,update,addDisplays};
 }
 
 // All inputs and outputs here are linear. The same horizon is sampled by

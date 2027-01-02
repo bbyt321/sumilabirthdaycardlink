@@ -86,6 +86,10 @@ export function atmosphere(scene,noise,blocks) {
       float spec=clamp(dot(r,lightDir),0.,1.);
       float shimmer=smoothstep(.045,.24,ripple.y+.32*ripple.x)*(.26+.74*swell.b);
       vec3 reflected=harbourReflection(r,.018,shimmer);
+      float bearing=atan(r.x,r.z)*.15915494;
+      float led=texture2D(roofMap,vec2(bearing,.5)).a*2.-256./255.;
+      reflected+=mix(vec3(.018,.47,1.),vec3(1.,.105,.086),step(0.,led))*abs(led)*
+        (.17+.95*night)*shimmer*(1.-smoothstep(.04,.25,abs(r.y)));
       vec3 color=mix(water*(.63+.64*swell.b),reflected,.12+.79*f);
       color+=sun*(pow(spec,39.)*.19+pow(spec,510.)*(1.65+shimmer*3.));
       color=mix(color,horizon,foam);
@@ -98,6 +102,7 @@ export function atmosphere(scene,noise,blocks) {
   scene.add(sky,sea);
   return {
     uniforms,
+    addDisplays:coast.addDisplays,
     wake(p,radius,strength){uniforms.wake.value.set(p.x,p.z,radius,strength);},
     festival(key){uniforms.harvest.value=key==='midAutumn'?1:0;},
     twilight(value){uniforms.twilight.value=value;},

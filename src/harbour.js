@@ -23,7 +23,8 @@ export async function loadHarbour(scene) {
     loader.loadAsync(islandUrl),loader.loadAsync(kowloonUrl),loader.loadAsync(kitUrl),
     new THREE.TextureLoader().loadAsync(noiseUrl),loadDetails(),indexMap()
   ]);
-  const weather = atmosphere(scene,noise,district.blocks);
+  const roofs=district.roofParts.map(([,height,outline])=>[height,outline]);
+  const weather = atmosphere(scene,noise,district.blocks.concat(roofs));
   finishPaint(actorPaint,weather,detail.wear);
   const lights=facadeShow(scene,district.landmarks);
   const chunks=[];
@@ -66,9 +67,10 @@ export async function loadHarbour(scene) {
         };
       }
       if (key==='media') {
-        // All displays use the same local atlas. The last tile is the open ICC light mesh.
+        // Keep the original artwork in display colour space, with a softer
+        // extinction curve for emissive surfaces than the surrounding facades.
         const screen=new THREE.MeshBasicMaterial({name:original.name,map:original.map,
-          polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+          toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
         screen.onBeforeCompile=s=>{
           s.uniforms.ledTime=clock;
           s.uniforms.ledPower=ledPower;
@@ -77,15 +79,18 @@ export async function loadHarbour(scene) {
           s.fragmentShader='varying vec3 wallPosition; uniform sampler2D festivalMap; uniform float ledTime,ledPower,festivalMode,festivalScroll;\n'+s.fragmentShader.replace('#include <map_fragment>', `
             vec2 tile=floor(vMapUv*vec2(2.,4.));
             vec2 p=(fract(vMapUv*vec2(2.,4.))*vec2(768.,384.)-16.)/vec2(736.,352.);
-            float t=ledTime*.18+dot(tile,vec2(.38,.67));
-            vec3 ink=texture2D(map,vMapUv).rgb;
+            float t=ledTime*.13+dot(tile,vec2(.38,.67));
+            float footprint=fwidth(p.y);
+            float farView=smoothstep(.019,.085,footprint);
+            vec3 ink=texture2D(map,vMapUv,-.72*farView).rgb;
             float stripe=abs(fract(p.x*.6+p.y*.16-t)-.5);
             float sweep=1.-smoothstep(.01,.13,stripe);
-            float closeUp=1.-smoothstep(.002,.012,fwidth(p.y));
+            float closeUp=1.-smoothstep(.002,.007,footprint);
             float lines=1.-closeUp*.25*step(.74,fract(p.y*148.));
             bool tower=tile.x==1. && tile.y==3.;
             bool museum=tile.x==0. && tile.y==0.;
             bool east=wallPosition.x>690. && wallPosition.z< -720.;
+            bool island=wallPosition.z>0.;
             if((festivalMode==3. && east) || ((tower||museum) && festivalMode>0. && festivalMode<3.)){
               vec2 uv=vec2(p.x,1.-p.y);
               if(tower && festivalMode==1.)uv=vec2(1.-p.y,1.-p.x);
@@ -94,13 +99,29 @@ export async function loadHarbour(scene) {
               ink=texture2D(festivalMap,uv).rgb;
               if(festivalMode==2.)ink*=1.1+.38*sin(ledTime*6.283);
             }else if(tower) {
-              // Leave the tower windows and structural ribs visible behind the ribbons.
-              float wave=p.y+.13*sin(6.28*(p.x*.5+t))-.48-.30*sin(t*3.);
-              float band=1.-smoothstep(.01,.24,abs(wave));
-              if(ledPower<1. || band<.05 || fract(p.y*88.)>.53) discard;
-              ink=mix(vec3(.02,.66,1.),vec3(1.,.045,.28),smoothstep(-.09,.09,wave))*band;
+              // Resolve individual strips nearby, then integrate their coverage
+              // once several LED rows fit into a pixel. Keep gaps between waves.
+              float phase=t+(island?.37:wallPosition.x>0.?.73:0.);
+              float wave=p.y+.12*sin(6.28*(p.x*.45+phase))-.5-.21*sin(phase*3.);
+              float band=1.-smoothstep(.035,.19,abs(wave));
+              float edge=1.-smoothstep(.018,.065,abs(abs(wave)-.265));
+              float rows=1.-smoothstep(.003,.010,footprint);
+              if(max(band,edge)<.09 || fract(p.y*88.)>1.-.42*rows)discard;
+              vec3 cool=island?vec3(.01,.95,.62):vec3(.025,.43,1.);
+              vec3 warm=island?vec3(.07,.18,1.):vec3(1.,.012,.34);
+              ink=mix(cool,warm,smoothstep(-.09,.09,wave))*band+edge*mix(cool,vec3(1.,.74,.26),step(0.,wave));
+              ink*=.78+.22*rows;
+            }else{
+              // Restore chroma lost to texture filtering in 5-15 pixel signs.
+              vec3 accent=tile.x==0.?vec3(1.,.13,.014):vec3(.008,.64,1.);
+              if(museum)accent=vec3(.74,.015,.45);
+              vec3 vivid=max(ink*1.42-vec3(dot(ink,vec3(.14,.22,.06))),vec3(0.));
+              ink=mix(ink,vivid+accent*(.15+.22*sweep),farView);
             }
-            diffuseColor.rgb=ink*ledPower*lines*(1.+.65*sweep)+.04*sweep;
+            diffuseColor.rgb=ink*ledPower*lines*(1.+.42*sweep)+.018*sweep;
+          `).replace('#include <fog_fragment>',`
+            float haze=smoothstep(500.,4100.,vFogDepth);
+            gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,.24*haze+ .76*smoothstep(2700.,3650.,vFogDepth));
           `);
         };
         mats.set(key,screen);
@@ -145,6 +166,7 @@ export async function loadHarbour(scene) {
     });
     for (const [m,geos] of batches) {
       const mesh = new THREE.Mesh(geos.length>1 ? mergeGeometries(geos) : geos[0],m);
+      if(m.name==='Harbour_media')weather.addDisplays(mesh.geometry);
       mesh.castShadow = m.name==='Harbour_paint';
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate=false;
@@ -186,7 +208,7 @@ export async function loadHarbour(scene) {
       weather.setTheme(theme,palette);
       const night=theme==='night', golden=theme==='sunset';
       lampPower.value=night?1.36:golden?.35:0;
-      ledPower.value=night ? 2.8 : golden ? 1.6 : .88;
+      ledPower.value=night ? 2.05 : golden ? 1.63 : 1.26;
       mats.get('glass').emissiveIntensity=night ? 1.32 : golden ? .26 : .01;
       mats.get('glow').emissiveIntensity=night ? 2.7 : golden ? 1.3 : .38;
       mats.get('signs').emissiveIntensity=night ? 2.2 : .38;
@@ -200,7 +222,7 @@ export async function loadHarbour(scene) {
       updateStreets(x,z);
       for(const {mesh,box,tall} of chunks){
         const dx=Math.max(0,box.min.x-x,x-box.max.x),dz=Math.max(0,box.min.z-z,z-box.max.z);
-        const reach=(tall?3150:1240)*(high?1.23:1);
+        const reach=(tall?3660:1390)*(high?1.15:1);
         mesh.visible=dx*dx+dz*dz<reach*reach;
         mesh.castShadow=dx*dx+dz*dz<3600;
       }

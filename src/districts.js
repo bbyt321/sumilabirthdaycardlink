@@ -111,6 +111,7 @@ export async function indexMap(){
     }
   }
   district.blocks.forEach(([h,poly],id)=>indexRow(buildings,poly,0,40,2,[h,poly,id]));
+  for(const [,h,poly] of district.roofParts)indexRow(buildings,poly,0,40,2,[h,poly]);
   for(const [a,b,c,d,h] of layout.blocks){
     const shape=[a,b,c,b,c,d,a,d];
     indexRow(buildings,shape,0,40,2,[h,shape]);

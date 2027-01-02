@@ -478,8 +478,8 @@ class HarbourGame {
     this.gifts = [];
     this.cake = null;
     this.cameraYaw = places.travel[0][3];
-    this.cameraPitch = .16;
-    this.cameraDrag = null;
+    this.cameraPitch = .055;
+    this.photoZoom = 1;
     this.paused = false;
     this.theme = GAME_CONFIG.startTimeOfDay in THEME_COLORS ? GAME_CONFIG.startTimeOfDay : 'sunset';
     this.time = 0;
@@ -596,7 +596,7 @@ class HarbourGame {
 
     this.setLoadProgress(59, 'Charting Kappa patrol routes');
     const extraPatrols=[['land',-853,399],['land',-888,390],['land',-1180,-1172],['land',-1027,-1203],
-      ['land',412,626],['land',3070,-351],['land',4417,-1774],['sea',-475,-46],['sea',-841,289],['sea',-1300,-920]];
+      ['land',401,635],['land',3070,-351],['land',4417,-1774],['sea',-475,-46],['sea',-841,289],['sea',-1300,-920]];
     [...places.patrols,...extraPatrols].forEach(([role,x,z]) => {
       const kappa = createKappa({ x, z }, role);
       this.kappas.push(kappa);
@@ -731,22 +731,44 @@ class HarbourGame {
   }
 
   bindCamera() {
+    const pointers=new Map();
+    const photo=()=>document.body.classList.contains('photo-mode');
+    const pinch=()=>{
+      const [a,b]=pointers.values();
+      return Math.max(8,Math.hypot(a.x-b.x,a.y-b.y));
+    };
+    let tap=null;
     this.canvas.addEventListener('pointerdown', (event) => {
-      if (event.pointerType === 'touch'&&!document.body.classList.contains('photo-mode')) return;
-      this.cameraDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      if ((event.pointerType==='touch'&&!photo())||pointers.size>=2) return;
+      const point={x:event.clientX,y:event.clientY};
+      pointers.set(event.pointerId,point);
+      tap=photo()&&pointers.size===1?{...point}:null;
       this.canvas.setPointerCapture(event.pointerId);
     });
     this.canvas.addEventListener('pointermove', (event) => {
-      if (!this.cameraDrag || this.cameraDrag.id !== event.pointerId) return;
-      this.cameraYaw -= (event.clientX - this.cameraDrag.x) * 0.008;
-      this.cameraPitch = clampPitch(this.cameraPitch - (event.clientY - this.cameraDrag.y) * 0.004);
-      this.cameraDrag.x = event.clientX;
-      this.cameraDrag.y = event.clientY;
+      const point=pointers.get(event.pointerId);
+      if(!point)return;
+      const dx=event.clientX-point.x,dy=event.clientY-point.y;
+      const before=pointers.size===2&&photo()?pinch():0;
+      point.x=event.clientX;point.y=event.clientY;
+      if(tap&&Math.hypot(point.x-tap.x,point.y-tap.y)>=6)tap=null;
+      if(before){
+        this.photoZoom=clamp(this.photoZoom*pinch()/before,1,8);
+        return;
+      }
+      this.cameraYaw-=dx*.008/this.photoZoom;
+      this.cameraPitch=clampPitch(this.cameraPitch-dy*.004/this.photoZoom);
     });
-    const release = () => { this.cameraDrag = null; };
-    this.canvas.addEventListener('pointerup', release);
-    this.canvas.addEventListener('pointercancel', release);
-    this.canvas.addEventListener('wheel', (event) => { this.cameraDistance = clamp(this.cameraDistance + event.deltaY * .003, .88, 9); }, { passive: true });
+    const release=event=>{
+      if(!pointers.delete(event.pointerId))return;
+      if(tap&&photo()&&event.type==='pointerup'&&Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<6)photoMode(this,false);
+      tap=null;
+    };
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])this.canvas.addEventListener(type,release);
+    this.canvas.addEventListener('wheel',event=>{
+      if(photo())this.photoZoom=clamp(this.photoZoom*Math.exp(-event.deltaY*.002),1,8);
+      else this.cameraDistance=clamp(this.cameraDistance+event.deltaY*.003,.88,9);
+    },{passive:true});
   }
 
   toggleModal(id, force) {
@@ -780,7 +802,7 @@ class HarbourGame {
     this.player.userData.lastDirection.set(0, 0, -1);
     this.player.position.set(stop[1],groundAt(stop[1],stop[2]),stop[2]);
     this.cameraYaw=stop[3];
-    this.cameraPitch=.16;
+    this.cameraPitch=.055;
     this.velocity.setScalar(0);
     this.player.visible=true;
     this.updateCamera(1);
@@ -806,7 +828,7 @@ class HarbourGame {
     const palette = THEME_COLORS[theme];
     this.scene.background = new THREE.Color(palette.sky);
     this.scene.fog.color.setHex(palette.fog);
-    this.scene.fog.density = theme === 'night' ? .00048 : theme === 'sunset' ? .00054 : .00046;
+    this.scene.fog.density = theme === 'night' ? .00030 : theme === 'sunset' ? .00036 : .00032;
     this.sun.color.setHex(palette.sun);
     this.sun.intensity = palette.intensity;
     this.hemi.color.setHex(palette.hemi);

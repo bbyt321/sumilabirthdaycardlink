@@ -13,6 +13,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polygonize, unary_union, substring, nearest_points
 
 from extract_hk import WORK, BOUNDS, ORIGIN
+from roof_levels import apply_levels, CREDIT
 
 ROOT = WORK.parent
 REGION = box(*BOUNDS)
@@ -156,7 +157,9 @@ def city(land):
                 'g' if style in ('office','commercial','civic') else
                 'p' if style in ('retail','transportation','train_station','mall') else
                 'c' if style in ('industrial','warehouse','school','service','hospital') else '-')
-        buildings.append([round(min(490,max(2.5,height)),1),outline,name if name in SPECIAL else '',kind])
+        buildings.append([round(min(490,max(2.5,height)),1),outline,name if name in SPECIAL else '',kind,
+                          bool(measured or name in SPECIAL)])
+    # Resolve heights after filtering, so updates cannot renumber the doors.
     return buildings,names,streets,parks
 
 
@@ -177,10 +180,11 @@ def overview(db):
 def generate():
     land, piers, routes=coastline()
     buildings, landmarks, streets, parks=city(land)
+    parts=apply_levels(buildings)
     terrain=elevation(land)
-    db=dict(bounds=BOUNDS,origin=ORIGIN,crs='EPSG:2326',credit='© OpenStreetMap contributors, ODbL 1.0',
+    db=dict(bounds=BOUNDS,origin=ORIGIN,crs='EPSG:2326',credit='© OpenStreetMap contributors, ODbL 1.0. '+CREDIT,
             land=[ring(p) for p in valid(land,3)],piers=piers,routes=routes,landmarks=landmarks,
-            roads=streets,parks=parks,terrain=terrain,blocks=[row[:2] for row in buildings],
+            roads=streets,parks=parks,terrain=terrain,blocks=[row[:2] for row in buildings],roofParts=parts,
             uses=''.join(row[3] for row in buildings),
             custom={str(i):v[2] for i,v in enumerate(buildings) if v[2]})
     print('land, buildings, roads, parks, elevation',len(db['land']),len(buildings),len(streets),len(parks),max(terrain['values']))
